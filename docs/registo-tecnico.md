@@ -38,7 +38,9 @@ local só com `git pull`).
 **Verificado no Windows (output do dono):** `pip install -r requirements.txt` sem erros; 561 testes a passar no
 Python 3.14 (1 aviso conhecido); restauro sem erros; `pwm.bat` arranca e `/`, `/indices` e `/aforro` respondem 200;
 "Guardar e sair" fecha a app; `git pull --ff-only` "Already up to date"; `git push` para `main` funciona.
-**Por confirmar:** os valores no ecrã (painel e `/aforro`) com a base restaurada.
+No ecrã (capturas do dono): painel, `/indices` e `/aforro` com os dados de 01/11; o total do painel é a soma exata das
+12 plataformas da cópia. **Por confirmar:** três anomalias nos dados de 11-2026 (não são erros do código): variação de
+−4,17 % no índice de inflação, ganho de −495,86 € na Trade Republic com aporte 0, e XTB/Degiro muito abaixo do IWDA.
 
 **Esquema:** sem alterações (versão 7).
 
