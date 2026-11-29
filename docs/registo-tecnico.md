@@ -18,6 +18,32 @@ Versão atual do esquema da base: **7** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 29/11/2026 — migracao-para-este-computador-pwm
+Commit `26498cc` (só `CLAUDE.md`) · 561 testes (sem alterações ao código)
+
+**O que mudou:** o projeto passa a viver em `C:\Users\User\Projetos\personal-wealth-manager`, fora do OneDrive,
+e o modelo de trabalho muda: o Claude (conversa com ligação ao computador) edita os ficheiros pelo filesystem e o
+dono corre `pytest` e `git` nos comandos que o Claude dá. Substitui o modelo de 21/10 (Claude Code na cloud, pasta
+local só com `git pull`).
+
+**Ficheiros:** `CLAUDE.md` (secção "Modelo de trabalho"; passos 1 e 3 do início da sessão).
+
+**Decisões**
+- O Claude não corre comandos no computador do dono, por isso nunca dá testes por passados sem o output dele.
+- Antes de cada commit: `git status --short` e `git diff --stat`, para confirmar que só mudou o que devia.
+- Se o `git pull --ff-only` falhar por alterações locais: parar e perguntar; nunca `reset --hard` nem `push --force`.
+- Identidade do Git definida só neste repositório (sem `--global`), a mesma dos commits anteriores.
+- A base real foi recriada com `python -m app.restauro` a partir da cópia de 01/11 (a base de 21/10 ficou à parte).
+
+**Verificado no Windows (output do dono):** `pip install -r requirements.txt` sem erros; 561 testes a passar no
+Python 3.14 (1 aviso conhecido); restauro sem erros; `pwm.bat` arranca e `/`, `/indices` e `/aforro` respondem 200;
+"Guardar e sair" fecha a app; `git pull --ff-only` "Already up to date"; `git push` para `main` funciona.
+**Por confirmar:** os valores no ecrã (painel e `/aforro`) com a base restaurada.
+
+**Esquema:** sem alterações (versão 7).
+
+---
+
 ## Sessão 01/11/2026 — simulacao-certificados-aforro-pwm
 Commits `461c199` (esquema v7 e motor), `bfb55ce` (ecrã e painel) · 561 testes (+42; 519 antes)
 
