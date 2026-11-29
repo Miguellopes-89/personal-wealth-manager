@@ -5,22 +5,24 @@ O dono do projeto não é programador experiente: explica as decisões técnicas
 em português europeu, e diz sempre o impacto prático. Quando ele tiver de agir no PowerShell,
 dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 
-## Modelo de trabalho (desde 21/10/2026)
-- **O Claude Code é o responsável principal** pela arquitetura e pela programação.
-- **Desenvolvimento:** num clone do GitHub na cloud, onde corre o Git e o `pytest`. Commit e push para `main`.
+## Modelo de trabalho (desde 29/11/2026)
+- **O Claude (conversa com ligação ao computador) é o responsável principal** pela arquitetura e pela
+  programação. Edita os ficheiros pelo filesystem, na pasta `C:\Users\User\Projetos\personal-wealth-manager`.
+- **O dono corre `pytest` e `git`** (commit e push para `main`) nos comandos que o Claude dá, um a um, com o que
+  deve aparecer. O Claude não corre comandos neste computador: **nunca dá testes por passados sem o output do dono**.
 - **GitHub (`main`) é a fonte da verdade** do código.
-- **Computador do dono (Windows, Python 3.14):** é onde a app corre com os dados reais. A pasta do projeto
-  é um clone Git que só recebe `git pull --ff-only`. **Nunca escrever ficheiros rastreados pelo Git nessa
-  pasta** (o pull deixa de funcionar). O único ficheiro que o Claude lá escreve é o `estado-projeto.md`
-  (no `.gitignore`), através da ligação ao computador.
+- **Computador do dono (Windows, Python 3.14):** é onde a app corre com os dados reais. A pasta do projeto é um
+  clone Git normal, fora do OneDrive. Antes de cada commit o Claude indica `git status --short` e `git diff --stat`
+  para o dono confirmar que só mudou o que devia.
+- Se o `git pull --ff-only` falhar por alterações locais, parar e perguntar: nunca usar `reset --hard` nem `push --force`.
 - O que for específico do Windows (`scripts/pwm.bat`, `%LOCALAPPDATA%`, a base real) só se confirma no
   computador do dono: fica "por confirmar" até ele o ver.
 - Outras contas ou sessões podem ler o repositório: cada decisão relevante fica em `docs/registo-tecnico.md`.
 
 ## Início da sessão
-1. Clonar o repositório ou, se já existir, `git pull --ff-only`.
+1. Pedir ao dono `git status --short` (deve vir vazio) e `git pull --ff-only`.
 2. Ler este ficheiro e `docs/registo-tecnico.md`.
-3. Correr `pytest` e dizer quantos testes passam antes de mexer em código.
+3. Pedir ao dono `pytest -q` no venv e registar quantos testes passam antes de mexer em código.
 4. Ler o `estado-projeto.md` na pasta do projeto do computador do dono (pela ligação ao computador).
    Se a ligação não estiver disponível, pedir-lhe o ficheiro em anexo.
 
