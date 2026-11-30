@@ -18,6 +18,29 @@ Versão atual do esquema da base: **7** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 30/11/2026 — correcao-dados-11-2026-pwm
+Sem alterações ao código · 561 testes (sem alterações)
+
+**O que mudou:** nada no código nem no esquema. Foram corrigidos pelo ecrã os dados do check-in de 11-2026 que a sessão anterior tinha marcado como anomalias.
+
+**Causas (todas de dados, nenhuma do código):**
+- Aporte pré-preenchido gravado sem o depósito estar no saldo da leitura (o depósito foi feito depois da data da leitura): dá um ganho negativo artificial. Afetou três plataformas.
+- Um levantamento não registado como aporte negativo: dá um ganho negativo igual ao valor levantado.
+- Um valor de índice de preços mal escrito: dá uma variação impossível.
+
+**Decisões**
+- Regra de uso mantida: o aporte pré-preenchido só vale se o depósito já estiver no saldo lido; confirmar cada linha com o extrato antes de gravar. Uma proposta de gravar o aporte a 0 por defeito foi discutida e **não adotada** (os aportes de cada mês estão feitos antes da leitura do mês seguinte).
+- Um depósito feito depois da data da leitura pertence ao mês seguinte.
+- Índice de inflação: escreve-se o último valor publicado à data da leitura (o INE publica o do mês anterior por volta do dia 10–13).
+
+**Por confirmar:** o valor de setembro do índice de preços no INE (a dedução assenta no valor de outubro e na variação homóloga); a situação de uma conta de reforma de terceiro (sem acesso à informação).
+
+**Verificado no Windows (output e ecrã do dono):** `git status --short` vazio; `git pull --ff-only` "Already up to date"; `pytest -q` 561 passed, 1 aviso conhecido; painel e `/indices` com os valores corrigidos.
+
+**Esquema:** sem alterações (versão 7).
+
+---
+
 ## Sessão 29/11/2026 — migracao-para-este-computador-pwm
 Commit `26498cc` (só `CLAUDE.md`) · 561 testes (sem alterações ao código)
 
