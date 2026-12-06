@@ -8,8 +8,13 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 ## Modelo de trabalho (desde 29/11/2026)
 - **O Claude (conversa com ligação ao computador) é o responsável principal** pela arquitetura e pela
   programação. Edita os ficheiros pelo filesystem, na pasta `C:\Users\User\Projetos\personal-wealth-manager`.
-- **O dono corre `pytest` e `git`** (commit e push para `main`) nos comandos que o Claude dá, um a um, com o que
-  deve aparecer. O Claude não corre comandos neste computador: **nunca dá testes por passados sem o output do dono**.
+- **Desde 06/12/2026 o Claude corre o `pytest`** numa shell Linux com a pasta do projeto montada (cópia da pasta
+  sem `backup\` nem a base, venv próprio). Limite conhecido: o SQLite dessa shell (3.37) aceita datas impossíveis,
+  por isso 4 testes de `test_migracao.py` falham lá e passam no Windows. Antes de cada commit o dono corre também
+  `pytest -q` no Windows: **é esse o número que conta**.
+- **O dono faz o `git`** (commit e push para `main`) nos comandos que o Claude dá, um a um, com o que deve aparecer.
+  O Claude não corre git na pasta (os locks do git precisariam de permissão para apagar ficheiros e o push precisa
+  das credenciais do dono).
 - **GitHub (`main`) é a fonte da verdade** do código.
 - **Computador do dono (Windows, Python 3.14):** é onde a app corre com os dados reais. A pasta do projeto é um
   clone Git normal, fora do OneDrive. Antes de cada commit o Claude indica `git status --short` e `git diff --stat`
@@ -22,7 +27,8 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 ## Início da sessão
 1. Pedir ao dono `git status --short` (deve vir vazio) e `git pull --ff-only`.
 2. Ler este ficheiro e `docs/registo-tecnico.md`.
-3. Pedir ao dono `pytest -q` no venv e registar quantos testes passam antes de mexer em código.
+3. Correr o `pytest` (e, antes de mexer em código, pedir ao dono `pytest -q` no venv do Windows) e registar
+   quantos testes passam.
 4. Ler o `estado-projeto.md` na pasta do projeto do computador do dono (pela ligação ao computador).
    Se a ligação não estiver disponível, pedir-lhe o ficheiro em anexo.
 
@@ -66,5 +72,6 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 - `app/indices.py` — índices de referência e os seus valores mensais (a comparação está em `dashboard.py`).
 - `app/aforro.py` — Certificados de Aforro: subscrições e simulação do valor no vencimento (cenários de taxa).
 - `app/backup.py` / `app/restauro.py` — cópias CSV com data e hora, e restauro.
+- `app/copia_externa.py` — segunda cópia das cópias num disco externo (pasta `PWM-copias` na raiz de D: a Z:).
 - `app/main.py` — rotas web e middleware que só aceita pedidos locais.
 - `scripts/pwm.bat` — arranque no Windows (venv em `%LOCALAPPDATA%\pwm\venv`, backup, abre o browser).

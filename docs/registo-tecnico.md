@@ -18,6 +18,41 @@ Versão atual do esquema da base: **7** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 06/12/2026 — revisao-geral-e-copia-externa-pwm
+Sem mudança de esquema (continua v7) · 587 testes (561 + 26 novos), confirmados no Windows
+
+**Revisão geral do projeto.** Principal risco encontrado: desde que o projeto saiu do OneDrive (29/11), as cópias
+de segurança vivem só em `backup\`, no mesmo disco que a base. Uma avaria ou um roubo levava as duas.
+
+**O que mudou:**
+- `app/copia_externa.py` (novo): copia para `<disco>:\PWM-copias` as pastas de `backup\` que lá faltam. Cada uma
+  passa por `.tmp` + rename e é comparada byte a byte com a original. Nunca apaga nada no disco externo, por isso o
+  histórico completo fica lá. Procura a pasta nas letras D: a Z:, porque a letra da pen muda. `PWM_COPIA_EXTERNA`
+  substitui a procura. A procura salta o disco onde estão as cópias locais. Grava a data em
+  `backup\copia-externa.txt`.
+- `scripts/pwm.bat`: corre `python -m app.copia_externa` depois do backup do arranque.
+- `POST /sair`: depois do backup, faz a cópia externa se a pen estiver ligada. Nunca bloqueia o fecho: só informa
+  no ecrã final.
+- Painel: aviso quando nunca houve cópia externa ou quando a última tem mais de 35 dias (`DIAS_AVISO`).
+- `tests/conftest.py`: `PWM_COPIA_EXTERNA` aponta sempre para uma pasta inexistente, para os testes nunca
+  escreverem numa pen real ligada ao computador do dono.
+
+**Decisões do dono (06/12):** cópia em disco externo ou pen, **sem cifra**. O `estado-projeto.md` da pasta é a
+fonte da verdade (a cópia nos documentos do Projeto claude.ai foi apagada). O Claude corre o `pytest` e o dono faz
+o git.
+
+**Correção no mesmo dia:** a primeira versão recusava em `sincronizar` qualquer destino na mesma letra das cópias
+locais. No Windows os testes usam pastas temporárias em C:, por isso 8 testes falharam no `pytest` do dono (579 passaram).
+A regra passou para a procura automática (`encontrar_destino` salta esse disco); um destino dado em `PWM_COPIA_EXTERNA`
+é uma escolha explícita e não é filtrado.
+
+**Verificado:** 583 passam e 4 falham na shell Linux do Claude (Python 3.10, SQLite 3.37). As 4 falhas são de
+`test_migracao.py` e já existiam antes desta mudança: esse SQLite aceita `2026-02-30` nos `CHECK` com `date()`.
+**Verificado no Windows (sessão 22, 06/12):** `pytest -q` no venv do dono (Python 3.14.6): 587 passam, 1 aviso conhecido.
+**Por confirmar:** a cópia real numa pen no `pwm.bat` e no "Guardar e sair".
+
+---
+
 ## Sessão 30/11/2026 — correcao-dados-11-2026-pwm
 Sem alterações ao código · 561 testes (sem alterações)
 
