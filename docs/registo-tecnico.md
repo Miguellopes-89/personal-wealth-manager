@@ -49,7 +49,7 @@ ajustados às duas categorias novas).
 
 **Verificado:** 606 testes no Windows; no browser, numa base de demonstração fictícia: painel com "Património líquido",
 ativos/casa/dívidas e a reavaliação da casa; check-in de um crédito (capital em positivo → gravado negativo, ganho = −juros,
-sem aviso). **Por confirmar:** a migração da base real para a v8 no primeiro arranque.
+sem aviso). **Verificado no computador do dono (capturas, 06/12):** a base real migrou para a v8 no arranque ("Créditos" e "Casa" na lista, "não se apaga"); as plataformas criadas nas duas categorias ficaram com as caixas impostas (crédito: ganho sim, alocação não; casa: não, não). Commits `056aed8` (código) e `c96407b` (docs).
 
 ---
 
