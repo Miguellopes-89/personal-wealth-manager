@@ -15,6 +15,10 @@ Regras:
 - Comparação com índices (v6): a rentabilidade de um perímetro (uma categoria ou o património todo) sem contar
   com os aportes, encadeada mês a mês (rentabilidade ponderada no tempo), contra a variação do índice entre os
   mesmos meses. Ver `_rentabilidades` e `_comparar`.
+- Créditos e casa (v8): o património é LÍQUIDO (ativos - dívidas): um crédito tem saldo negativo (capital em dívida),
+  aporte = prestação paga e ganho = -juros; a casa vale o valor estimado e a reavaliação não é ganho (aparece à parte
+  em "De onde veio o crescimento"). Nenhum dos dois entra na alocação nem no perímetro "Património todo" dos índices,
+  que mede só o património financeiro.
 - Desafio das 52 semanas (desde o esquema v4): o previsto pelo plano até hoje divide-se em quatro partes que
   somam sempre o previsto: anteriores ao registo (domingos até à primeira leitura: estão no saldo inicial, não
   foram verificados um a um), confirmados no check-in (`depositos_desafio`), em falta (domingos já cobertos
@@ -30,6 +34,8 @@ from fractions import Fraction
 from app import calc, categorias, checkin, configuracao, indices, planos
 
 CATEGORIA_FUNDO = categorias.CATEGORIA_FUNDO  # código interno; no ecrã, por defeito, "Fundo de liberdade"
+CATEGORIA_CREDITO = categorias.CATEGORIA_CREDITO
+CATEGORIA_IMOVEL = categorias.CATEGORIA_IMOVEL
 
 TOTAL_DESAFIO_CENT = 100 * sum(range(1, planos.SEMANAS_DO_DESAFIO + 1))  # 1.378,00 €
 
@@ -59,9 +65,15 @@ class Cartao:
 
 @dataclass(frozen=True)
 class Totais:
-    patrimonio_cent: int
+    patrimonio_cent: int  # líquido: ativos - dívidas
     variacao_cent: int | None  # face ao mês anterior (inclui aportes e ganho); None no primeiro mês
     ganho_cent: int | None  # soma dos ganhos do mês; None se nenhuma plataforma tem ganho calculável
+    dividas_cent: int = 0  # capital em dívida dos créditos no mês (positivo); 0 = sem créditos
+    casa_cent: int = 0  # valor estimado da casa no mês
+
+    @property
+    def ativos_cent(self) -> int:
+        return self.patrimonio_cent + self.dividas_cent
 
 
 @dataclass(frozen=True)
@@ -75,12 +87,15 @@ class SerieCategoria:
 class Crescimento:
     """De onde veio a variação do património de um mês face ao anterior (cêntimos).
 
-    As quatro partes somam sempre a variação (`total_cent`):
+    As cinco partes somam sempre a variação (`total_cent`):
     - aportes: aportes (e levantamentos) registados nas plataformas com ganho;
     - liquidez: variação do saldo das plataformas sem ganho (contas à ordem, numerário...), por onde entram os
       salários e saem as despesas e os próprios aportes;
     - rendimento: soma dos ganhos do mês (juros, valorização; pode ser negativo);
-    - novas: saldo inicial de uma plataforma cujo primeiro registo é neste mês (não é poupança nem rendimento).
+    - novas: saldo inicial de uma plataforma cujo primeiro registo é neste mês (não é poupança nem rendimento);
+    - casa (v8): variação do valor estimado da casa (reavaliação: não é poupança nem rendimento).
+    Um crédito conta como plataforma com ganho: a prestação é aporte (amortiza a dívida) e os juros entram no
+    rendimento, a negativo.
     Os aportes saem das contas à ordem: "dinheiro novo" (aportes + liquidez) é o que ficou de lado dos salários.
     """
 
@@ -89,6 +104,7 @@ class Crescimento:
     liquidez_cent: int
     rendimento_cent: int
     novas_cent: int
+    casa_cent: int = 0
 
     @property
     def dinheiro_novo_cent(self) -> int:
@@ -96,7 +112,7 @@ class Crescimento:
 
     @property
     def total_cent(self) -> int:
-        return self.aportes_cent + self.liquidez_cent + self.rendimento_cent + self.novas_cent
+        return self.aportes_cent + self.liquidez_cent + self.rendimento_cent + self.novas_cent + self.casa_cent
 
 
 @dataclass(frozen=True)
@@ -302,7 +318,9 @@ def construir_painel(conn: sqlite3.Connection, hoje: date | None = None) -> Pain
     resultados: dict[tuple[int, str], calc.ResultadoMes] = {}
     for p in todas:
         lista = [calc.Registo(r["mes"], r["saldo_cent"], r["aporte_cent"]) for r in registos[p["id"]]]
-        for res in calc.calcular_serie(lista, bool(p["calcula_ganho"])):
+        for res in calc.calcular_serie(
+            lista, bool(p["calcula_ganho"]), avisar_ganho_negativo=p["categoria"] != CATEGORIA_CREDITO
+        ):
             resultados[(p["id"], res.mes)] = res
 
     crescimento = _crescimento(todas, registos, saldos, resultados, meses)
@@ -357,13 +375,15 @@ def construir_painel(conn: sqlite3.Connection, hoje: date | None = None) -> Pain
         patrimonio_cent=total_por_mes[-1],
         variacao_cent=total_por_mes[-1] - total_por_mes[-2] if len(total_por_mes) > 1 else None,
         ganho_cent=sum(ganhos) if ganhos else None,
+        dividas_cent=-por_categoria.get(CATEGORIA_CREDITO, [0])[-1],
+        casa_cent=por_categoria.get(CATEGORIA_IMOVEL, [0])[-1],
     )
 
     # Alocação: só as plataformas marcadas, agrupadas por categoria
     por_categoria_alocacao: dict[str, int] = {}
     for p in plataformas:
         saldo = saldos[p["id"]][-1]
-        if p["entra_alocacao"] and saldo and saldo > 0:
+        if p["entra_alocacao"] and p["categoria"] not in categorias.FORA_DO_FINANCEIRO and saldo and saldo > 0:
             por_categoria_alocacao[p["categoria"]] = por_categoria_alocacao.get(p["categoria"], 0) + saldo
     total_alocacao = sum(por_categoria_alocacao.values())
     alocacao = tuple(
@@ -417,12 +437,14 @@ def _crescimento(
     resultado: list[Crescimento | None] = [None]
     for i in range(1, len(meses)):
         mes = meses[i]
-        aportes = liquidez = rendimento = novas = 0
+        aportes = liquidez = rendimento = novas = casa = 0
         for p in todas:
             pid = p["id"]
             antes, agora = saldos[pid][i - 1] or 0, saldos[pid][i] or 0
             if registos[pid] and registos[pid][0]["mes"] == mes:  # primeiro registo desta plataforma
                 novas += agora - antes
+            elif p["categoria"] == CATEGORIA_IMOVEL:  # reavaliação (a casa nunca calcula ganho)
+                casa += agora - antes
             elif p["calcula_ganho"]:
                 res = resultados.get((pid, mes))
                 if res is not None:
@@ -430,7 +452,7 @@ def _crescimento(
                     rendimento += res.ganho_cent or 0
             else:
                 liquidez += agora - antes
-        resultado.append(Crescimento(mes, aportes, liquidez, rendimento, novas))
+        resultado.append(Crescimento(mes, aportes, liquidez, rendimento, novas, casa))
     return tuple(resultado)
 
 
@@ -442,7 +464,7 @@ def _rentabilidades(
     perimetro: str | None,
 ) -> list[Fraction | None]:
     """Rentabilidade de cada mês do perímetro (categoria, ou None = património todo); None no primeiro mês e
-    nos meses em que o perímetro não tinha dinheiro.
+    nos meses em que o perímetro não tinha dinheiro. "Património todo" é o financeiro: sem créditos nem casa (v8).
 
     rentabilidade = soma dos ganhos ÷ dinheiro em jogo no início do mês, sendo o dinheiro em jogo:
     - numa plataforma com ganho registada no mês: saldo anterior + aporte (os aportes fazem-se no início do mês);
@@ -458,6 +480,8 @@ def _rentabilidades(
         ganho = base = 0
         for p in todas:
             if perimetro is not None and p["categoria"] != perimetro:
+                continue
+            if perimetro is None and p["categoria"] in categorias.FORA_DO_FINANCEIRO:
                 continue
             antes = saldos[p["id"]][i - 1]
             if antes is None:
@@ -552,6 +576,7 @@ def dados_graficos(painel: Painel) -> dict:
                 "liquidez_cent": c.liquidez_cent,
                 "rendimento_cent": c.rendimento_cent,
                 "novas_cent": c.novas_cent,
+                "casa_cent": c.casa_cent,
             }
             for c in painel.crescimento
         ],

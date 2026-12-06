@@ -43,6 +43,11 @@ As capturas usam os dados fictícios da demonstração (ver abaixo).
 - **Categorias** (no mesmo ecrã): criar, renomear e apagar. Renomear não mexe no histórico; nomes iguais sem
   contar maiúsculas nem acentos são recusados; só se apaga uma categoria sem plataformas, e a do fundo de
   liberdade nunca se apaga (é a base da cobertura em meses).
+- **Créditos e casa** (categorias "Créditos" e "Casa", que também não se apagam): o painel mostra o
+  **património líquido** (ativos − dívidas). Num crédito, o check-in pede o capital em dívida em positivo, como
+  o banco o mostra (a app guarda-o negativo), e o aporte é a prestação paga: o ganho do mês sai negativo e é o
+  custo dos juros. A casa entra com um valor estimado; a reavaliação aparece à parte e não conta como ganho.
+  Nenhum dos dois entra na alocação nem na comparação "Património todo" com os índices.
 - **Ganho do mês** = saldo − saldo do mês anterior − aporte. Plataformas como contas correntes ou
   numerário (onde salários e transferências não são lucro) ficam só com saldo, sem ganho.
 - **Avisos**: ganho negativo e mês em falta.

@@ -177,7 +177,7 @@ def test_dados_graficos_levam_as_partes_em_centimos(conn):
     dados = dashboard.dados_graficos(dashboard.construir_painel(conn, HOJE))
     assert dados["crescimento"] == [
         None,
-        {"aportes_cent": 5000, "liquidez_cent": 0, "rendimento_cent": 1000, "novas_cent": 0},
+        {"aportes_cent": 5000, "liquidez_cent": 0, "rendimento_cent": 1000, "novas_cent": 0, "casa_cent": 0},
     ]
 
 

@@ -68,6 +68,7 @@
   <p>
     <label class="opcao"><input type="checkbox" name="calcula_ganho" value="1"{% if form.calcula_ganho %} checked{% endif %}> Calcula ganho <span class="sub">(desmarca em contas correntes e numerário: salários e transferências não são lucro)</span></label>
     <label class="opcao"><input type="checkbox" name="entra_alocacao" value="1"{% if form.entra_alocacao %} checked{% endif %}> Entra na alocação <span class="sub">(poupança, investimento, reforma)</span></label>
+    <p class="sub">Créditos e Casa ignoram estas duas caixas: um crédito calcula sempre o ganho (os juros, a negativo) e a casa nunca; nenhum entra na alocação. Num crédito, o plano mensal é a prestação.</p>
     <label class="opcao"><input type="checkbox" name="desafio" value="1"{% if form.desafio %} checked{% endif %}> Desafio das 52 semanas, desde
       <input type="date" name="desafio_inicio" value="{{ form.desafio_inicio or '' }}"{% if erros.desafio_inicio %} class="erro"{% endif %}></label>
     {% if erros.desafio_inicio %}<span class="msg-erro">{{ erros.desafio_inicio }}</span>{% endif %}
@@ -115,7 +116,7 @@
       <form method="post" action="/categorias/{{ c.codigo }}" class="linha-categoria" data-avisar-sair{% if erros_categorias.get(c.codigo) %} data-por-gravar{% endif %}>
         <span class="cor" style="background: {{ c.cor }}"></span>
         <input type="text" name="nome" value="{{ nomes_categorias.get(c.codigo, c.nome) }}" maxlength="40" required aria-label="Nome da categoria"{% if erros_categorias.get(c.codigo) %} class="erro"{% endif %}>
-        <span class="sub">{{ c.n_plataformas }} plataforma{{ '' if c.n_plataformas == 1 else 's' }}{% if c.protegida %} · base do fundo de liberdade{% endif %}</span>
+        <span class="sub">{{ c.n_plataformas }} plataforma{{ '' if c.n_plataformas == 1 else 's' }}{% if c.protegida %} · não se apaga: {{ c.protecao }}{% endif %}</span>
         <button type="submit" class="secundario">Renomear</button>
         {% if not c.protegida and not c.n_plataformas %}<button type="submit" class="perigo" formaction="/categorias/{{ c.codigo }}/apagar" formnovalidate>Apagar</button>{% endif %}
       </form>

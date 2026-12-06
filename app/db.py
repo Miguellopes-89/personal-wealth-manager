@@ -7,13 +7,15 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import unicodedata
 from pathlib import Path
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 # 2: registos_mensais.data_leitura; 3: tabela configuracao; 4: tabela depositos_desafio;
 # 5: tabela categorias (editáveis na app) e plataformas.categoria passa a apontar para ela;
 # 6: tabelas indices e valores_indice (comparação com índices de referência)
 # 7: tabela subscricoes_aforro (simulação do valor dos Certificados de Aforro no vencimento)
+# 8: categorias `credito` (Créditos) e `imovel` (Casa): património líquido = ativos - dívidas (sem tabelas novas)
 
 # Categorias criadas com a base (ou na migração para a v5): (código, nome no ecrã, cor).
 # Depois disso vivem na tabela `categorias` e editam-se na app; o código nunca muda.
@@ -30,6 +32,14 @@ CATEGORIAS_BASE = (
     ("cripto", "Cripto", "#c0508a"),
 )
 CATEGORIAS = tuple(c for c, _, _ in CATEGORIAS_BASE)  # códigos de origem (não inclui as criadas na app)
+
+# Categorias com regras próprias no painel e no check-in (v8), criadas com a base nova ou na migração para a v8.
+# Créditos: saldo guardado NEGATIVO (no check-in escreve-se o capital em dívida em positivo); aporte = prestação paga;
+# ganho = -juros. Casa: valor estimado, fora do ganho, da alocação e da comparação com índices.
+CATEGORIAS_V8 = (
+    ("credito", "Créditos", "#9b3d3d"),
+    ("imovel", "Casa", "#6d6875"),
+)
 
 # Desde a v5 a coluna categoria aponta para a tabela categorias; sem isto, a tabela plataformas é antiga
 # (até à v4 era uma lista fixa num CHECK; nas primeiras bases nem isso) e é refeita na migração.
@@ -222,6 +232,24 @@ def _migrar(conn: sqlite3.Connection) -> None:
         _reconstruir_plataformas(conn)
 
 
+def _sem_acentos(texto: str) -> str:
+    return unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii").strip().lower()
+
+
+def garantir_categorias_v8(conn: sqlite3.Connection) -> None:
+    """Cria Créditos e Casa no fim da lista, se faltarem (não faz commit: o restauro usa-a dentro da sua transação). Se o dono já tiver uma categoria com o mesmo nome (criada na app,
+    com outro código), a nova fica com o sufixo " (v8)": o nome é único e o código é o que o painel usa."""
+    ordem = conn.execute("SELECT COALESCE(MAX(ordem), 0) FROM categorias").fetchone()[0]
+    for codigo, nome, cor in CATEGORIAS_V8:
+        if conn.execute("SELECT 1 FROM categorias WHERE codigo = ?", (codigo,)).fetchone():
+            continue
+        existentes = {_sem_acentos(r[0]) for r in conn.execute("SELECT nome FROM categorias")}
+        if _sem_acentos(nome) in existentes:  # mesma regra de categorias._validar_nome: "creditos" = "Créditos"
+            nome = f"{nome} (v8)"
+        ordem += 1
+        conn.execute("INSERT INTO categorias (codigo, nome, cor, ordem) VALUES (?, ?, ?, ?)", (codigo, nome, cor, ordem))
+
+
 def init_db(conn: sqlite3.Connection) -> None:
     """Cria as tabelas em falta e migra bases antigas. Idempotente. Recusa bases de uma versão futura."""
     versao = conn.execute("PRAGMA user_version").fetchone()[0]
@@ -238,6 +266,8 @@ def init_db(conn: sqlite3.Connection) -> None:
             [(c, n, cor, i) for i, (c, n, cor) in enumerate(CATEGORIAS_BASE, start=1)],
         )
         conn.commit()
+    if versao < 8:
+        garantir_categorias_v8(conn)
     _migrar(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()

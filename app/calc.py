@@ -54,11 +54,14 @@ def calcular_ganho(saldo_cent: int, saldo_anterior_cent: int | None, aporte_cent
     return saldo_cent - saldo_anterior_cent - aporte_cent
 
 
-def calcular_serie(registos: list[Registo], calcula_ganho: bool = True) -> list[ResultadoMes]:
+def calcular_serie(
+    registos: list[Registo], calcula_ganho: bool = True, avisar_ganho_negativo: bool = True
+) -> list[ResultadoMes]:
     """Calcula o ganho de cada mês de uma plataforma, por ordem cronológica.
 
     Avisos:
-    - ganho_negativo: o saldo desceu mais do que o aporte explica (erro de registo ou perda real).
+    - ganho_negativo: o saldo desceu mais do que o aporte explica (erro de registo ou perda real). Desligado
+      nos créditos (`avisar_ganho_negativo=False`): lá o ganho é sempre negativo, são os juros.
     - mes_em_falta: há meses sem registo entre este e o anterior; o ganho cobre vários meses.
     """
     ordenados = sorted(registos, key=lambda r: mes_para_indice(r.mes))
@@ -73,7 +76,7 @@ def calcular_serie(registos: list[Registo], calcula_ganho: bool = True) -> list[
         avisos: list[str] = []
         if calcula_ganho and anterior is not None:
             ganho = calcular_ganho(reg.saldo_cent, anterior.saldo_cent, reg.aporte_cent)
-            if ganho < 0:
+            if ganho < 0 and avisar_ganho_negativo:
                 avisos.append(AVISO_GANHO_NEGATIVO)
             if mes_para_indice(reg.mes) - mes_para_indice(anterior.mes) > 1:
                 avisos.append(AVISO_MES_EM_FALTA)

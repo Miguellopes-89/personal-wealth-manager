@@ -22,7 +22,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 
-from app import calc, db, planos
+from app import calc, categorias, db, planos
 
 POSICAO_FIM = ""  # no fim da categoria (por defeito numa plataforma nova ou que muda de categoria)
 POSICAO_INICIO = "inicio"
@@ -99,6 +99,12 @@ def validar(form: dict[str, str], categorias_validas: Iterable[str] | None = Non
 
     if erros:
         return Validacao(erros=erros)
+    calcula_ganho, entra_alocacao = bool(form.get("calcula_ganho")), bool(form.get("entra_alocacao"))
+    # v8: nestas categorias as caixas não se escolhem, o painel depende delas
+    if categoria == categorias.CATEGORIA_CREDITO:  # ganho = -juros (aporte = prestação paga)
+        calcula_ganho, entra_alocacao = True, False
+    elif categoria == categorias.CATEGORIA_IMOVEL:  # valor estimado: a reavaliação não é ganho
+        calcula_ganho, entra_alocacao = False, False
     return Validacao(
         Dados(
             nome=nome,
@@ -106,8 +112,8 @@ def validar(form: dict[str, str], categorias_validas: Iterable[str] | None = Non
             titular=titular,
             finalidade=(form.get("finalidade") or "").strip() or None,
             plano_mensal_cent=plano,
-            calcula_ganho=bool(form.get("calcula_ganho")),
-            entra_alocacao=bool(form.get("entra_alocacao")),
+            calcula_ganho=calcula_ganho,
+            entra_alocacao=entra_alocacao,
             posicao=posicao,
             desafio_inicio=inicio,
         )

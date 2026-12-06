@@ -109,6 +109,8 @@ def restaurar(pasta_copia: Path, destino: Path) -> dict[str, int]:
                 conn.execute("DELETE FROM categorias")
             for tabela in backup.TABELAS:
                 contagens[tabela] = _carregar_tabela(conn, tabela, pasta_copia / f"{tabela}.csv")
+            # Uma cópia anterior à v8 não traz Créditos nem Casa: a base restaurada é v8 e precisa delas.
+            db.garantir_categorias_v8(conn)
         if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise RuntimeError("integrity_check falhou na base restaurada")
         if conn.execute("PRAGMA foreign_key_check").fetchall():

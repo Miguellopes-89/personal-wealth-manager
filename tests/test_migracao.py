@@ -240,6 +240,12 @@ def _conteudo(conn, tabelas=TABELAS_V4):
     return {t: [tuple(r) for r in conn.execute(f"SELECT * FROM {t} ORDER BY 1, 2")] for t in tabelas}
 
 
+def _sem_v8(conteudo):
+    """O conteúdo sem as categorias Créditos e Casa, que a migração para a v8 acrescenta."""
+    v8 = {c for c, _, _ in db.CATEGORIAS_V8}
+    return {t: [r for r in linhas if not (t == "categorias" and r[0] in v8)] for t, linhas in conteudo.items()}
+
+
 def _sql_plataformas(conn):
     return conn.execute("SELECT sql FROM sqlite_master WHERE name = 'plataformas'").fetchone()[0]
 
@@ -254,7 +260,7 @@ def test_base_v4_migra_para_v5_sem_perder_dados(tmp_path):
     assert _conteudo(conn) == antes  # mesmos ids, saldos, datas, plano, configuração e depósitos
     assert "REFERENCES categorias(codigo)" in _sql_plataformas(conn)
     assert "CHECK (categoria IN" not in _sql_plataformas(conn)
-    assert [tuple(r) for r in conn.execute("SELECT codigo, nome, cor FROM categorias ORDER BY ordem")] == list(db.CATEGORIAS_BASE)
+    assert [tuple(r) for r in conn.execute("SELECT codigo, nome, cor FROM categorias ORDER BY ordem")] == list(db.CATEGORIAS_BASE + db.CATEGORIAS_V8)
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1  # volta a ficar ligada
@@ -316,7 +322,7 @@ def test_restaura_copia_v4_sem_categorias_csv(tmp_path):
 
     assert contagens["categorias"] == 0 and contagens["plataformas"] == 2
     nova = db.connect(destino)
-    assert nova.execute("SELECT COUNT(*) FROM categorias").fetchone()[0] == len(db.CATEGORIAS_BASE)
+    assert nova.execute("SELECT COUNT(*) FROM categorias").fetchone()[0] == len(db.CATEGORIAS_BASE + db.CATEGORIAS_V8)
 
 
 def test_restaura_categorias_criadas_e_renomeadas(tmp_path):
@@ -367,7 +373,7 @@ def test_base_v5_migra_para_v6_sem_perder_dados(tmp_path):
     db.init_db(conn)
 
     assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
-    assert _conteudo(conn, TABELAS_V5) == antes  # inclui a categoria criada na app e os nomes editados
+    assert _sem_v8(_conteudo(conn, TABELAS_V5)) == antes  # inclui a categoria criada na app e os nomes editados
     assert conn.execute("SELECT COUNT(*) FROM indices").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM valores_indice").fetchone()[0] == 0
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
@@ -463,13 +469,13 @@ def test_base_v6_migra_para_v7_sem_perder_dados(tmp_path):
 
     db.init_db(conn)
 
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 7
-    assert _conteudo(conn, TABELAS_V6) == antes
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+    assert _sem_v8(_conteudo(conn, TABELAS_V6)) == antes
     assert conn.execute("SELECT COUNT(*) FROM subscricoes_aforro").fetchone()[0] == 0
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     db.init_db(conn)  # idempotente
-    assert _conteudo(conn, TABELAS_V6) == antes
+    assert _sem_v8(_conteudo(conn, TABELAS_V6)) == antes
 
 
 def test_tabela_v7_valida_os_dados(tmp_path):

@@ -28,7 +28,7 @@ def _plataforma(conn, nome="Conta Exemplo", categoria="investimento", ativa=1):
 # --- criar ---------------------------------------------------------------------------------------------------
 
 def test_base_nova_tem_as_categorias_de_origem_pela_ordem(conn):
-    assert [(c.codigo, c.nome, c.cor) for c in categorias.listar(conn)] == list(db.CATEGORIAS_BASE)
+    assert [(c.codigo, c.nome, c.cor) for c in categorias.listar(conn)] == list(db.CATEGORIAS_BASE + db.CATEGORIAS_V8)
 
 
 def test_criar_gera_codigo_cor_livre_e_fica_no_fim(conn):
@@ -66,7 +66,7 @@ def test_codigo_ocupado_por_categoria_renomeada_recebe_sufixo(conn):
 def test_cores_novas_repetem_se_quando_se_esgotam(conn):
     for i in range(len(categorias.CORES_NOVAS) + 2):
         categorias.criar(conn, f"Extra {i}")
-    assert len(categorias.listar(conn)) == len(db.CATEGORIAS_BASE) + len(categorias.CORES_NOVAS) + 2
+    assert len(categorias.listar(conn)) == len(db.CATEGORIAS_BASE + db.CATEGORIAS_V8) + len(categorias.CORES_NOVAS) + 2
 
 
 # --- renomear ------------------------------------------------------------------------------------------------

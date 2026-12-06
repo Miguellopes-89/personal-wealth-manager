@@ -10,6 +10,8 @@ Regras:
 - Gravação tudo-ou-nada: se uma linha tiver erro, nada é gravado.
 - Saldo em branco = plataforma não tocada neste check-in (não grava nada).
 - Aporte em branco = 0.
+- Créditos (v8): escreve-se o capital em dívida em positivo, como o banco o mostra, e grava-se negativo; o aporte
+  é a prestação paga. Um valor negativo é recusado (evita o sinal trocado, que somaria a dívida ao património).
 - Cada registo guarda a DATA da leitura (tem de pertencer ao mês e não pode ser futura). O aporte
   de plataformas com plano semanal (Desafio das 52 semanas) é sugerido a partir das datas das duas
   leituras; é só uma sugestão: o que fica gravado é o que o utilizador confirmar.
@@ -26,7 +28,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
 
-from app import calc, indices, planos
+from app import calc, categorias, indices, planos
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,9 @@ class Linha:
     nota_plano: str | None = None  # porque não há sugestão, quando devia haver
     domingos_marcados: frozenset[date] = frozenset()  # caixas a mostrar marcadas
     categoria_nome: str = ""  # nome da categoria no ecrã (tabela categorias, esquema v5)
+    # v8: crédito. Os saldos desta linha são o CAPITAL EM DÍVIDA, em positivo, como no banco; na base estão
+    # negativos (o património soma-os). O aporte é a prestação paga.
+    divida: bool = False
 
 
 @dataclass(frozen=True)
@@ -229,6 +234,8 @@ def linhas_checkin(conn: sqlite3.Connection, mes: str, data_leitura: date | None
             deste_mes = frozenset(confirmados(conn, p["id"], mes))
             em_lista = frozenset(s.data for s in sugestao.semanas)
             marcados = deste_mes & em_lista if atual and deste_mes else em_lista
+        divida = p["categoria"] == categorias.CATEGORIA_CREDITO
+        sinal = -1 if divida else 1
         if atual:
             aporte = atual["aporte_cent"]
         else:
@@ -242,14 +249,15 @@ def linhas_checkin(conn: sqlite3.Connection, mes: str, data_leitura: date | None
                 titular=p["titular"],
                 calcula_ganho=bool(p["calcula_ganho"]),
                 mes_anterior=anterior["mes"] if anterior else None,
-                saldo_anterior_cent=anterior["saldo_cent"] if anterior else None,
-                saldo_cent=atual["saldo_cent"] if atual else None,
+                saldo_anterior_cent=sinal * anterior["saldo_cent"] if anterior else None,
+                saldo_cent=sinal * atual["saldo_cent"] if atual else None,
                 aporte_cent=aporte,
                 registado=atual is not None,
                 data_leitura_anterior=data_anterior,
                 sugestao=sugestao,
                 nota_plano=nota,
                 domingos_marcados=marcados,
+                divida=divida,
             )
         )
     return linhas
@@ -362,7 +370,7 @@ def gravar_checkin(
 
     ativas = {
         r["id"]: r
-        for r in conn.execute("SELECT id, nome, calcula_ganho FROM plataformas WHERE ativa = 1")
+        for r in conn.execute("SELECT id, nome, categoria, calcula_ganho FROM plataformas WHERE ativa = 1")
     }
     erros: dict[int, str] = {}
     ignorados: list[int] = []
@@ -386,6 +394,11 @@ def gravar_checkin(
         except ValueError as exc:
             erros[e.plataforma_id] = str(exc)
             continue
+        if ativas[e.plataforma_id]["categoria"] == categorias.CATEGORIA_CREDITO:
+            if saldo < 0:
+                erros[e.plataforma_id] = "Escreve o capital em dívida em positivo, como o banco o mostra"
+                continue
+            saldo = -saldo
         a_gravar.append((e.plataforma_id, saldo, aporte))
 
     a_gravar_indices, erros_indices = indices.validar_valores(conn, valores_indices or {})
@@ -428,7 +441,10 @@ def gravar_checkin(
                 (pid,),
             )
         ]
-        serie = calc.calcular_serie(regs, bool(ativas[pid]["calcula_ganho"]))
+        serie = calc.calcular_serie(
+            regs, bool(ativas[pid]["calcula_ganho"]),
+            avisar_ganho_negativo=ativas[pid]["categoria"] != categorias.CATEGORIA_CREDITO,
+        )
         resultado = next(r for r in serie if r.mes == mes)
         try:  # os dados já estão gravados: uma verificação que rebente não pode dar erro 500
             avisos_plano = _avisos_do_plano(conn, pid, mes, resultado.ganho_cent)

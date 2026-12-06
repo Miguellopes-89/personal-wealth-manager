@@ -63,6 +63,7 @@
         <td>
           <strong style="font-weight: 500">{{ l.nome }}</strong>
           <div class="sub">{{ l.categoria_nome or l.categoria }} · {{ l.titular }}{% if not l.calcula_ganho %} · só saldo{% endif %}{% if l.registado %} · já registado{% endif %}</div>
+          {% if l.divida %}<div class="sub">Crédito: saldo = capital em dívida, em positivo, como no banco · aporte = prestação paga</div>{% endif %}
           {% if item.erro %}<div class="msg-erro">{{ item.erro }}</div>{% endif %}
         </td>
         <td class="num ref" data-rotulo="Mês anterior">
@@ -104,7 +105,7 @@
     </tbody>
   </table>
   </div>
-  <p class="sub notas">Vírgula para os cêntimos (12,50). Saldo em branco = plataforma não alterada. Levantamentos: aporte negativo (-100,00).</p>
+  <p class="sub notas">Vírgula para os cêntimos (12,50). Saldo em branco = plataforma não alterada. Levantamentos: aporte negativo (-100,00). Créditos: o capital em dívida em positivo; o ganho do mês sai negativo (são os juros).</p>
   {% if linhas_indices %}
   <h2 id="indices">Índices de referência</h2>
   <div class="tabela">

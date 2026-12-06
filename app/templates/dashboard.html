@@ -23,8 +23,11 @@
 
 <section class="caixa heroi" aria-label="Resumo">
   <div>
-    <div class="rotulo">Património total em {{ painel.mes|mes }}</div>
+    <div class="rotulo">Património {{ 'líquido' if t.dividas_cent or t.casa_cent else 'total' }} em {{ painel.mes|mes }}</div>
     <div class="total">{{ t.patrimonio_cent|eur }}</div>
+    {% if t.dividas_cent or t.casa_cent %}
+    <div class="sub">Ativos {{ t.ativos_cent|eur }}{% if t.casa_cent %} (casa {{ t.casa_cent|eur }}, valor estimado){% endif %} − dívidas {{ t.dividas_cent|eur }}</div>
+    {% endif %}
     <div class="sub">Inclui contas desativadas até ao último registo.</div>
   </div>
   <div class="movimento">
@@ -94,10 +97,14 @@
         <dt><span class="cor" style="background: #b9c2cc"></span>Plataformas novas</dt>
         <dd><strong id="cr-novas"></strong><span class="sub" id="cr-novas-det"></span></dd>
       </div>
+      <div class="parte" id="cr-casa-parte" hidden>
+        <dt><span class="cor" style="background: #6d6875"></span>Reavaliação da casa</dt>
+        <dd><strong id="cr-casa"></strong><span class="sub">valor estimado: não é poupança nem rendimento</span></dd>
+      </div>
     </dl>
     <div class="moldura moldura-crescimento"><canvas id="graf-crescimento" aria-label="Origem da variação de cada mês"></canvas></div>
   </div>
-  <div class="sub dica">Dinheiro novo = o que ficou de lado dos salários: aportes às plataformas com ganho + variação das contas sem ganho (contas à ordem, numerário, cripto). Os aportes saem das contas à ordem, por isso cada euro conta uma vez só. Rendimento = soma dos ganhos (juros e valorização).</div>
+  <div class="sub dica">Dinheiro novo = o que ficou de lado dos salários: aportes às plataformas com ganho + variação das contas sem ganho (contas à ordem, numerário, cripto). Os aportes saem das contas à ordem, por isso cada euro conta uma vez só. Rendimento = soma dos ganhos (juros e valorização), já descontados os juros dos créditos; a prestação paga conta como aporte, porque amortiza a dívida.</div>
 </section>
 
 <section class="caixa comparacao" aria-labelledby="titulo-comparacao">
@@ -284,7 +291,7 @@ if (typeof Chart === 'undefined') {
   });
 
   // De onde veio o crescimento: as partes de cada mês somam a variação (cêntimos), barras empilhadas por mês.
-  const CR_CORES = { novo: '#1e5a6e', rendimento: '#7fb069', novas: '#b9c2cc' };
+  const CR_CORES = { novo: '#1e5a6e', rendimento: '#7fb069', novas: '#b9c2cc', casa: '#6d6875' };
   const comSinal = cent => (cent > 0 ? '+' : cent < 0 ? '−' : '') + eur(Math.abs(cent));
   const crescimento = new Chart(document.getElementById('graf-crescimento'), {
     type: 'bar',
@@ -319,12 +326,13 @@ if (typeof Chart === 'undefined') {
     const soma = campo => indices.reduce((s, i) => s + dados.crescimento[i][campo], 0);
     const aportes = soma('aportes_cent'), liquidez = soma('liquidez_cent');
     const novo = aportes + liquidez, rendimento = soma('rendimento_cent'), novas = soma('novas_cent');
-    const total = novo + rendimento + novas;
+    const casa = soma('casa_cent');
+    const total = novo + rendimento + novas + casa;
     texto.textContent = 'De ' + rotulos[inicio] + ' a ' + rotulos[rotulos.length - 1] + ' o património variou '
       + comSinal(total) + '.';
     // Percentagens só quando todas as partes vão no mesmo sentido: com sinais trocados (ex.: rendimento negativo)
     // uma parte passaria de 100 % e a leitura enganava.
-    const partilha = total > 0 && novo >= 0 && rendimento >= 0 && novas >= 0;
+    const partilha = total > 0 && novo >= 0 && rendimento >= 0 && novas >= 0 && casa >= 0;
     const pct = cent => fmt(0).format(cent / total * 100) + ' % do crescimento';
     const pinta = (id, cent) => {
       const el = document.getElementById(id);
@@ -334,18 +342,22 @@ if (typeof Chart === 'undefined') {
     pinta('cr-novo', novo);
     pinta('cr-rendimento', rendimento);
     pinta('cr-novas', novas);
+    pinta('cr-casa', casa);
     document.getElementById('cr-novo-det').textContent = (partilha ? pct(novo) + ' · ' : '')
       + 'aportes ' + comSinal(aportes) + ' · contas sem ganho ' + comSinal(liquidez);
     document.getElementById('cr-rendimento-det').textContent = partilha ? pct(rendimento) : 'juros e valorização';
     document.getElementById('cr-novas-det').textContent = (partilha ? pct(novas) + ' · ' : '') + 'saldo inicial de plataformas registadas depois';
     const haNovas = indices.some(i => dados.crescimento[i].novas_cent !== 0);
     document.getElementById('cr-novas-parte').hidden = !haNovas;
+    const haCasa = indices.some(i => dados.crescimento[i].casa_cent !== 0);
+    document.getElementById('cr-casa-parte').hidden = !haCasa;
     const serie = (label, cor, valores) => ({ label, data: valores, backgroundColor: cor, borderRadius: 3, maxBarThickness: 36 });
     crescimento.data.labels = indices.map(i => rotulos[i]);
     crescimento.data.datasets = [
       serie('Dinheiro novo', CR_CORES.novo, indices.map(i => dados.crescimento[i].aportes_cent + dados.crescimento[i].liquidez_cent)),
       serie('Rendimento', CR_CORES.rendimento, indices.map(i => dados.crescimento[i].rendimento_cent))
-    ].concat(haNovas ? [serie('Plataformas novas', CR_CORES.novas, indices.map(i => dados.crescimento[i].novas_cent))] : []);
+    ].concat(haNovas ? [serie('Plataformas novas', CR_CORES.novas, indices.map(i => dados.crescimento[i].novas_cent))] : [])
+     .concat(haCasa ? [serie('Reavaliação da casa', CR_CORES.casa, indices.map(i => dados.crescimento[i].casa_cent))] : []);
     crescimento.update();
   }
 

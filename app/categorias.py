@@ -6,7 +6,8 @@ Lógica sem web, como em `plataformas.py`. Regras:
 - Não há dois nomes iguais sem contar maiúsculas nem acentos: "poupanca" bate com "Poupança". Assim o painel
   não divide o mesmo dinheiro em duas categorias por causa de uma letra.
 - Só se apaga uma categoria sem plataformas (nem inativas) e que não seja o perímetro de um índice (v6). O "Fundo de liberdade" (`emergencia`) nunca se
-  apaga: é a base da cobertura em meses do painel.
+  apaga: é a base da cobertura em meses do painel. Desde a v8 também não se apagam "Créditos" (`credito`) nem
+  "Casa" (`imovel`).
 """
 from __future__ import annotations
 
@@ -16,7 +17,16 @@ import unicodedata
 from dataclasses import dataclass
 
 CATEGORIA_FUNDO = "emergencia"  # código interno; no ecrã, por defeito, "Fundo de liberdade"
-PROTEGIDAS = frozenset({CATEGORIA_FUNDO})
+CATEGORIA_CREDITO = "credito"  # v8: dívidas (saldo negativo); no ecrã, por defeito, "Créditos"
+CATEGORIA_IMOVEL = "imovel"  # v8: casa a valor estimado; no ecrã, por defeito, "Casa"
+# Fora do ganho financeiro, da alocação e do perímetro "Património todo" dos índices (ver dashboard.py)
+FORA_DO_FINANCEIRO = frozenset({CATEGORIA_CREDITO, CATEGORIA_IMOVEL})
+# Porque não se apagam (o painel e o check-in dependem do código)
+PROTEGIDAS = {
+    CATEGORIA_FUNDO: "é a base da cobertura do fundo de liberdade no painel",
+    CATEGORIA_CREDITO: "o check-in e o painel tratam-na como dívidas",
+    CATEGORIA_IMOVEL: "o painel trata-a como a casa (fora do ganho e da alocação)",
+}
 LIMITE_NOME = 40
 
 # Cores para as categorias novas, distintas das de origem (ver db.CATEGORIAS_BASE). Escolhe-se a primeira
@@ -35,6 +45,11 @@ class Categoria:
     @property
     def protegida(self) -> bool:
         return self.codigo in PROTEGIDAS
+
+    @property
+    def protecao(self) -> str | None:
+        """Porque não se apaga (None = apaga-se se não tiver plataformas)."""
+        return PROTEGIDAS.get(self.codigo)
 
 
 def _chave(texto: str) -> str:
@@ -109,7 +124,7 @@ def apagar(conn: sqlite3.Connection, codigo: str) -> None:
     if categoria is None:
         raise LookupError("Categoria inexistente")
     if categoria.protegida:
-        raise ValueError(f"{categoria.nome!r} não se apaga: é a base da cobertura do fundo de liberdade no painel")
+        raise ValueError(f"{categoria.nome!r} não se apaga: {PROTEGIDAS[categoria.codigo]}")
     if categoria.n_plataformas:
         raise ValueError(
             f"{categoria.nome!r} tem {categoria.n_plataformas} plataforma(s): muda-lhes a categoria antes de a apagar"
