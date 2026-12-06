@@ -16,6 +16,7 @@
 </div>
 {% if aviso_backup %}<div class="banner erro">{{ aviso_backup }}</div>{% endif %}
 {% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
+{% if aviso_copia_externa %}<div class="banner">{{ aviso_copia_externa }}</div>{% endif %}
 {% if painel.desatualizado %}
 <div class="banner">O último check-in é de {{ painel.mes|mes }}; ainda não há o de {{ painel.mes_atual|mes }}. <a href="/checkin">Fazer check-in</a></div>
 {% endif %}

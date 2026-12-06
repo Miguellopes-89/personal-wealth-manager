@@ -11,6 +11,7 @@ cd /d "%RAIZ%"
 
 echo A guardar copia de seguranca do estado anterior...
 "%PY%" -m app.backup
+"%PY%" -m app.copia_externa
 echo.
 
 echo A abrir http://127.0.0.1:%PORTA%

@@ -5,6 +5,8 @@ import pytest
 def _backup_isolado(monkeypatch, tmp_path_factory):
     """Nenhum teste escreve na pasta backup\\ real: cada teste usa uma pasta temporária."""
     monkeypatch.setenv("PWM_BACKUP", str(tmp_path_factory.mktemp("backup")))
+    # Nunca procurar uma pen real (D: a Z:): sem esta pasta, a cópia externa dá "não ligado".
+    monkeypatch.setenv("PWM_COPIA_EXTERNA", str(tmp_path_factory.getbasetemp() / "sem-disco-externo"))
 
 
 @pytest.fixture(autouse=True)

@@ -16,6 +16,7 @@
 {% else %}
   <h1>Guardado</h1>
   <div class="banner ok">Cópia de segurança criada: {{ copia }}</div>
+  {% if externa %}<p class="sub">{{ externa }}</p>{% endif %}
   <p>A aplicação está a fechar. Já podes fechar este separador.</p>
   <p class="sub">Para voltar a abrir, usa o <code>pwm.bat</code>.</p>
 {% endif %}

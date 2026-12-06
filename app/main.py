@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import aforro, backup, calc, categorias, checkin, configuracao, dashboard, db, indices, plataformas
+from app import aforro, backup, calc, categorias, checkin, configuracao, copia_externa, dashboard, db, indices, plataformas
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters["eur"] = calc.formatar_euros
@@ -90,6 +90,7 @@ def _ecra_painel(request: Request, conn, *, despesa_texto=None, erro_despesa=Non
         "msg": msg,
         "aviso_backup": aviso_backup,
         "aforro": aforro.resumo(conn),
+        "aviso_copia_externa": copia_externa.aviso(backup.pasta_backup_por_defeito()),
     }
     return templates.TemplateResponse(request, "dashboard.html", contexto, status_code=status_code)
 
@@ -140,8 +141,9 @@ def sair(request: Request, tarefas: BackgroundTasks):
     except Exception as exc:
         contexto = {"erro": f"{type(exc).__name__}: {exc}"}
         return templates.TemplateResponse(request, "sair.html", contexto, status_code=500)
+    externa = copia_externa.copiar_se_ligado()  # nunca falha: se a pen não estiver ligada, só informa
     tarefas.add_task(desligar)
-    return templates.TemplateResponse(request, "sair.html", {"copia": copia.name})
+    return templates.TemplateResponse(request, "sair.html", {"copia": copia.name, "externa": externa})
 
 
 def _linhas_indices(conn, mes, textos=None, erros=None) -> list[dict]:

@@ -97,6 +97,7 @@ A base de dados fica em `%LOCALAPPDATA%\pwm\pwm.db`. Variáveis de ambiente:
 |---|---|
 | `PWM_DB` | caminho de outra base de dados |
 | `PWM_BACKUP` | pasta das cópias de segurança (por defeito, `backup\` no projeto) |
+| `PWM_COPIA_EXTERNA` | pasta da cópia externa (por defeito, procura `PWM-copias` na raiz dos discos D: a Z:) |
 
 ### Experimentar com dados de demonstração
 
@@ -118,7 +119,14 @@ Remove-Item Env:PWM_DB, Env:PWM_BACKUP
 python -m app.backup                                   # cópia manual
 python -m app.restauro [cópia] [--destino ficheiro.db] # cria uma base nova, nunca sobrescreve
 $env:PWM_DB = "<ficheiro.db>"                          # para usar a base restaurada
+python -m app.copia_externa                            # cópia para o disco externo, se estiver ligado
 ```
+
+**Cópia no disco externo.** As cópias de `backup\` ficam no mesmo disco que a base. Para ter uma segunda
+cópia, cria uma vez a pasta `PWM-copias` na raiz de uma pen ou disco USB. A partir daí, o `pwm.bat` (no
+arranque) e o "Guardar e sair" copiam para lá as cópias que faltam, confirmam-nas byte a byte e nunca apagam
+nada no disco externo. Sem a pen ligada, só informam. O painel avisa quando a última cópia externa tem mais
+de 35 dias. Os ficheiros na pen não são cifrados.
 
 ## Testes
 
@@ -141,6 +149,7 @@ app/
   configuracao.py valores editáveis na app (despesa mensal de referência)
   db.py          ligação, esquema e migrações (SQLite)
   backup.py      cópia de segurança em CSV
+  copia_externa.py segunda cópia num disco externo (pasta PWM-copias)
   restauro.py    restauro para uma base nova
   templates/     páginas HTML (Jinja2); base.html tem a barra lateral
   static/        estilo (css/pwm.css), Chart.js e o tipo de letra, tudo local
