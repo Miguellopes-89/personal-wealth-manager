@@ -4,7 +4,7 @@ Histórico das alterações relevantes ao código, uma entrada por commit (ou po
 Serve para quem lê o repositório sem ter estado na sessão perceber o que mudou e porquê.
 O que não foi verificado está marcado como "por confirmar".
 
-Versão atual do esquema da base: **7** (`SCHEMA_VERSION` em `app/db.py`).
+Versão atual do esquema da base: **8** (`SCHEMA_VERSION` em `app/db.py`).
 
 | Versão | Mudança | Migração |
 |---|---|---|
@@ -15,6 +15,41 @@ Versão atual do esquema da base: **7** (`SCHEMA_VERSION` em `app/db.py`).
 | 5 | Tabela `categorias (codigo PK, nome UNIQUE NOCASE, cor, ordem)`; `plataformas.categoria` passa de `CHECK` fixo a `REFERENCES categorias(codigo)` | Categorias de origem inseridas se a versão era < 5; tabela `plataformas` refeita em `_reconstruir_plataformas` (mesmos ids, transação, `foreign_keys` desligadas na troca e verificadas no fim) |
 | 6 | Tabelas `indices (id, nome UNIQUE NOCASE, perimetro REFERENCES categorias NULL = património todo, ativo, ordem)` e `valores_indice (indice_id, mes, valor INTEGER > 0, em décimas de milésima)` | `CREATE TABLE IF NOT EXISTS` no arranque |
 | 7 | Tabela `subscricoes_aforro (id, plataforma_id REFERENCES plataformas, serie, data_subscricao, unidades > 0, valor_unitario >= 100000 em centésimas de milésima, data_valor >= data_subscricao)`; chaves `aforro_e_taxa_base` e `aforro_e_taxa_base_data` em `configuracao` | `CREATE TABLE IF NOT EXISTS` no arranque |
+| 8 | Categorias `credito` ("Créditos") e `imovel` ("Casa"), protegidas (não se apagam); sem tabelas novas | `garantir_categorias_v8` em `init_db` se a versão era < 8 (nome repetido ganha " (v8)"); o restauro chama-a depois de carregar `categorias.csv` |
+
+---
+
+## Sessão 06/12/2026 (2) — creditos-e-casa-patrimonio-liquido-pwm
+Esquema **v8** · 606 testes (587 + 19 em `tests/test_creditos_casa.py`), corridos no Windows (Python 3.14.6)
+
+**Objetivo:** o painel passa a mostrar o património líquido (ativos − dívidas), com os créditos e a casa.
+
+**Decisão de desenho:** créditos e casa são plataformas em duas categorias novas, sem tabelas novas. Assim o check-in,
+as cópias de segurança, o restauro, o gráfico da evolução e o histórico servem sem mudanças. As regras dependem do
+**código** da categoria (`credito`, `imovel`), nunca do nome, por isso as duas categorias não se apagam.
+- **Crédito:** saldo guardado negativo. No check-in escreve-se o capital em dívida em positivo, como no banco (um valor
+  negativo é recusado, para o sinal nunca ficar trocado); o aporte é a prestação paga (o plano mensal pré-preenche-a).
+  Ganho = saldo − anterior − aporte = **−juros**; sem aviso "ganho negativo" (`calc.calcular_serie(avisar_ganho_negativo=False)`).
+  Calcula sempre ganho e nunca entra na alocação (`plataformas.validar` ignora as caixas).
+- **Casa:** valor estimado (decisão do dono: começa no preço de compra). Nunca calcula ganho nem entra na alocação. A
+  variação do valor aparece em "De onde veio o crescimento" como **reavaliação da casa** (5.ª parte; as partes
+  continuam a somar a variação).
+- **Painel:** `Totais.dividas_cent`, `casa_cent` e `ativos_cent`; o título passa a "Património líquido" quando há
+  créditos ou casa. A alocação deixa-os de fora, e o perímetro "Património todo" da comparação com índices passa a
+  ser só o financeiro (`categorias.FORA_DO_FINANCEIRO`): juros e uma casa avaliada à mão baralhavam a rentabilidade.
+- **Restauro:** uma cópia anterior à v8 não traz as duas categorias; `restauro.restaurar` acrescenta-as
+  (`db.garantir_categorias_v8`, sem commit próprio, dentro da transação). `backup.TABELAS` não muda.
+- Ficou de fora: Euribor como índice (a comparação mede rentabilidades; a Euribor é uma taxa) e os dados do contrato
+  (taxa, prazo, prestação) para simular a amortização: ficam para uma versão seguinte, se forem precisos.
+
+**Ficheiros:** `app/db.py`, `app/categorias.py`, `app/plataformas.py`, `app/checkin.py`, `app/calc.py`,
+`app/dashboard.py`, `app/restauro.py`, `app/templates/{dashboard,checkin,plataformas}.html`, `README.md`, `CLAUDE.md`,
+testes (`test_creditos_casa.py` novo; `test_categorias.py`, `test_migracao.py`, `test_restauro.py`, `test_crescimento.py`
+ajustados às duas categorias novas).
+
+**Verificado:** 606 testes no Windows; no browser, numa base de demonstração fictícia: painel com "Património líquido",
+ativos/casa/dívidas e a reavaliação da casa; check-in de um crédito (capital em positivo → gravado negativo, ganho = −juros,
+sem aviso). **Por confirmar:** a migração da base real para a v8 no primeiro arranque.
 
 ---
 

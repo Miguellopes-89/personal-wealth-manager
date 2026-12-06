@@ -62,12 +62,12 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
    dependências, `pip install -r requirements.txt` no venv).
 
 ## Mapa rápido do código
-- `app/db.py` — esquema, versão (`PRAGMA user_version`), migrações, regra do OneDrive.
+- `app/db.py` — esquema, versão (`PRAGMA user_version`), migrações, regra do OneDrive, categorias Créditos e Casa (v8).
 - `app/calc.py` — conversão euros↔cêntimos, ganho do mês, formatação de meses.
 - `app/checkin.py` — check-in mensal (saldos, aportes, data da leitura).
 - `app/planos.py` — Desafio das 52 semanas e sugestões de aporte.
 - `app/plataformas.py` — gestão de plataformas (criar, editar, desativar, apagar).
-- `app/dashboard.py` — painel (património, evolução, alocação, cobertura do fundo de liberdade, comparação com índices).
+- `app/dashboard.py` — painel (património líquido, evolução, alocação, cobertura do fundo de liberdade, comparação com índices).
 - `app/configuracao.py` — valores editáveis guardados na base (despesa mensal de referência).
 - `app/indices.py` — índices de referência e os seus valores mensais (a comparação está em `dashboard.py`).
 - `app/aforro.py` — Certificados de Aforro: subscrições e simulação do valor no vencimento (cenários de taxa).
