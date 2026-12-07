@@ -4,7 +4,7 @@ Histórico das alterações relevantes ao código, uma entrada por commit (ou po
 Serve para quem lê o repositório sem ter estado na sessão perceber o que mudou e porquê.
 O que não foi verificado está marcado como "por confirmar".
 
-Versão atual do esquema da base: **8** (`SCHEMA_VERSION` em `app/db.py`).
+Versão atual do esquema da base: **9** (`SCHEMA_VERSION` em `app/db.py`).
 
 | Versão | Mudança | Migração |
 |---|---|---|
@@ -16,6 +16,52 @@ Versão atual do esquema da base: **8** (`SCHEMA_VERSION` em `app/db.py`).
 | 6 | Tabelas `indices (id, nome UNIQUE NOCASE, perimetro REFERENCES categorias NULL = património todo, ativo, ordem)` e `valores_indice (indice_id, mes, valor INTEGER > 0, em décimas de milésima)` | `CREATE TABLE IF NOT EXISTS` no arranque |
 | 7 | Tabela `subscricoes_aforro (id, plataforma_id REFERENCES plataformas, serie, data_subscricao, unidades > 0, valor_unitario >= 100000 em centésimas de milésima, data_valor >= data_subscricao)`; chaves `aforro_e_taxa_base` e `aforro_e_taxa_base_data` em `configuracao` | `CREATE TABLE IF NOT EXISTS` no arranque |
 | 8 | Categorias `credito` ("Créditos") e `imovel` ("Casa"), protegidas (não se apagam); sem tabelas novas | `garantir_categorias_v8` em `init_db` se a versão era < 8 (nome repetido ganha " (v8)"); o restauro chama-a depois de carregar `categorias.csv` |
+| 9 | Tabelas `classes_plataforma (plataforma_id, classe, peso)`, `ips_alvos (classe, alvo, margem)`, `ips_textos (chave, texto)` e `fiscal_plataforma (plataforma_id, custo_cent, data_custo, taxa)`; pesos, alvos e taxas em centésimas de ponto (45 % = 4500) | `CREATE TABLE IF NOT EXISTS` no arranque; tabelas vazias; cópias anteriores restauram-se sem os quatro CSV |
+
+---
+
+## Sessão 07/12/2026 — ips-classes-e-visao-fiscal-pwm
+Esquema **v9** · 658 testes (606 + 52), corridos no Windows (Python 3.14.6)
+
+**Objetivo:** os pontos (3) e (4) das prioridades de 06/12: IPS mínimo com alocação por classe de ativo, e visão fiscal.
+
+**IPS e classes (`app/ips.py`, ecrã `/ips`):**
+- Classes fixas no código: ações, obrigações e dívida pública, ouro, liquidez, crédito P2P, cripto, outros (mais
+  "por classificar"). Ficam no código e não numa tabela editável porque o IPS compara-se com elas e uma classe nova
+  sem significado estragava a comparação; uma classe nova é uma linha em `ips.CLASSES`, sem migração.
+- Composição por plataforma em % (soma exatamente 100 %). Sem composição escrita vale a classe por defeito da
+  categoria (`CLASSE_POR_CATEGORIA`: contas, trânsito, fundo de liberdade, viagens e numerário = liquidez; P2P;
+  cripto; poupança = obrigações). Investimento, reforma e categorias criadas na app ficam "por classificar", para
+  o painel nunca inventar uma classe a uma carteira mista.
+- O saldo divide-se pelas classes sem perder cêntimos (maiores restos). Percentagens e bandas em frações exatas.
+- Perímetro = património financeiro (sem créditos nem casa), todas as ativas com saldo positivo, independentemente
+  da caixa "entra na alocação" (que continua a servir só o donut por categoria).
+- IPS: quatro textos livres, data de revisão gravada sozinha, alvo por classe (somam 100 %) e margem opcional. O painel
+  diz "dentro/acima/abaixo da margem" só quando há margem. **A app não sugere alvos** (decisão do dono).
+
+**Fiscal (`app/fiscal.py`, ecrã `/fiscal`):** custo de aquisição numa data + taxa, por plataforma. Custo atual = custo
+escrito + aportes das leituras posteriores à data (registos sem data de leitura contam pelo mês). Imposto latente =
+ganho positivo × taxa, ao cêntimo; perdas não dão imposto. "Diferença face a 28 %" mostra o que uma taxa mais baixa
+(ex.: um PPR) poupa. Um aporte negativo depois da data marca a linha "a atualizar" (um levantamento tira custo na
+proporção do vendido, não pelo valor). O painel mostra "Impostos latentes" e o património líquido depois de impostos
+quando há pelo menos um custo escrito. A app não decide o regime fiscal: a taxa é escrita pelo dono (por defeito 28 %).
+
+**Organização:** `app/web.py` (templates, filtros, cópia depois de gravar) e um `APIRouter` por ecrã novo
+(`rotas_ips.py`, `rotas_fiscal.py`), para o `main.py` deixar de crescer. O `main.py` reexporta os nomes antigos
+(`_backup_depois_de_mudar`, `_form_texto`, `templates`), por isso o resto do código e os testes não mudaram.
+
+**Ficheiros:** `app/db.py`, `app/backup.py`, `app/restauro.py`, `app/dashboard.py`, `app/main.py`, `app/ips.py` (novo),
+`app/fiscal.py` (novo), `app/web.py` (novo), `app/rotas_ips.py` (novo), `app/rotas_fiscal.py` (novo),
+`app/templates/{ips,fiscal,_classes}.html` (novos), `base.html`, `dashboard.html`, `app/static/css/pwm.css`,
+`README.md`, `CLAUDE.md`, `.gitignore` (`estado-projeto*.md`); testes `test_ips.py`, `test_fiscal.py`,
+`test_main_ips_fiscal.py` (novos), `test_migracao.py` (+3, com `tests/esquema_v8.sql`), ajustes em
+`test_creditos_casa.py`, `test_restauro.py`, `test_layout.py`.
+
+**Verificado:** 658 testes no Windows; no browser, numa base de demonstração fictícia: `/ips` com a alocação e as
+plataformas "por defeito"/"por classificar", composição 80/20 gravada, alvos gravados e o painel com a barra por classe,
+"abaixo da margem" e o aviso de "por classificar"; `/fiscal` com custo gravado e o imposto certo (230,99 € × 28 % =
+64,68 €); sem scroll horizontal a 420 px em `/`, `/ips` e `/fiscal/…`; sem erros de JavaScript.
+**Por confirmar:** a migração da base real para a v9 (no primeiro arranque depois do pull).
 
 ---
 
