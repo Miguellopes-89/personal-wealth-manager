@@ -36,6 +36,15 @@ As capturas usam os dados fictícios da demonstração (ver abaixo).
 - **Certificados de Aforro** (`/aforro`): subscrições da série E como no extrato (data, unidades, valor
   unitário) e simulação do valor no vencimento, líquido de IRS, com a taxa base a 0 %, à atual e ao teto
   (3,5 %). Também no painel.
+- **IPS e classes de ativo** (`/ips`): um IPS mínimo (objetivos, horizonte, tolerância ao risco, regras de
+  decisão, com a data da última revisão) e, por classe de ativo (ações, obrigações, ouro, liquidez, crédito P2P,
+  cripto, outros), um alvo em % com margem opcional. A composição de cada plataforma escreve-se em % (ex.: uma
+  corretora com 80 % ações e 20 % ouro); sem composição vale a classe da categoria (contas = liquidez, P2P =
+  crédito P2P...) ou fica "por classificar". O painel mostra a alocação real por classe contra os alvos e avisa
+  quando uma classe sai da margem. A app não sugere alvos.
+- **Fiscal** (`/fiscal`): custo de aquisição de cada plataforma numa data e a taxa de imposto; os aportes
+  seguintes somam-se ao custo. Mostra o ganho ainda não realizado, o imposto latente e, no painel, o património
+  líquido depois de impostos. É uma estimativa, não uma declaração de IRS.
 - **Plataformas** (`/plataformas`): criar, editar, desativar e reativar (com o plano mensal ou o Desafio das
   52 semanas). Só se desativa uma conta fechada: primeiro grava-se no check-in o saldo 0, com o levantamento
   como aporte negativo (e o mesmo valor como aporte no destino). O histórico fica no painel. Só se apaga uma
@@ -152,6 +161,10 @@ app/
   calc.py        cálculo do ganho e dos avisos
   planos.py      Desafio das 52 semanas e verificação do rendimento
   configuracao.py valores editáveis na app (despesa mensal de referência)
+  ips.py         IPS, classes de ativo e alocação por classe, sem web
+  fiscal.py      custo de aquisição e imposto latente, sem web
+  web.py         templates e filtros partilhados pelos ecrãs
+  rotas_ips.py, rotas_fiscal.py  ecrãs /ips e /fiscal
   db.py          ligação, esquema e migrações (SQLite)
   backup.py      cópia de segurança em CSV
   copia_externa.py segunda cópia num disco externo (pasta PWM-copias)

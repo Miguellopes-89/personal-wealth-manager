@@ -143,6 +143,25 @@
   {% endif %}
 </section>
 
+<section class="caixa classes" aria-labelledby="titulo-classes">
+  <h2 id="titulo-classes">Alocação por classe de ativo</h2>
+  <div class="sub">Património financeiro em {{ painel.mes|mes }} (sem créditos nem casa){% if not painel.classes.tem_alvos %}. Os alvos escrevem-se em <a href="/ips#alvos">IPS e classes</a>{% endif %}.</div>
+  {% set classes = painel.classes %}{% include "_classes.html" %}
+  {% if classes.fora_da_banda %}<p class="aviso">Fora da margem do IPS: {% for l in classes.fora_da_banda %}{{ l.rotulo }} ({{ l.diferenca_pp|pp }}){% if not loop.last %}, {% endif %}{% endfor %}. Vê as regras de decisão em <a href="/ips#politica">IPS e classes</a>.</p>{% endif %}
+</section>
+
+{% if fiscal and fiscal.linhas %}
+<section class="caixa fiscal" aria-labelledby="titulo-fiscal">
+  <h2 id="titulo-fiscal">Impostos latentes</h2>
+  <div class="resumo-fiscal">
+    <div><span class="sub">Ganho ainda não realizado</span><strong class="{{ 'pos' if fiscal.ganho_cent > 0 else ('neg' if fiscal.ganho_cent < 0) }}">{{ fiscal.ganho_cent|eur }}</strong></div>
+    <div><span class="sub">Imposto se vendesse tudo hoje</span><strong>{{ fiscal.imposto_cent|eur }}</strong></div>
+    <div><span class="sub">Património líquido depois de impostos</span><strong>{{ (painel.totais.patrimonio_cent - fiscal.imposto_cent)|eur }}</strong></div>
+  </div>
+  <div class="sub dica">Conta só as plataformas com custo escrito em <a href="/fiscal">Fiscal</a> ({{ fiscal.linhas|length }}){% if fiscal.sem_dados %}; faltam {{ fiscal.sem_dados|length }} com ganho{% endif %}. Estimativa: não conta com perdas noutras plataformas nem com o englobamento.</div>
+</section>
+{% endif %}
+
 {% set cob = painel.cobertura %}
 {% if cob %}
 <h2>Fundo de liberdade</h2>

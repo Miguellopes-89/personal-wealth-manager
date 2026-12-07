@@ -511,3 +511,86 @@ def test_copia_v7_restaura_subscricoes_e_copia_v6_tambem(tmp_path):
     (copia / "subscricoes_aforro.csv").unlink()  # como uma cópia feita antes da v7
     contagens = restauro.restaurar(copia, tmp_path / "restaurada_v6.db")
     assert contagens["subscricoes_aforro"] == 0 and contagens["indices"] == 1
+
+
+# --- Versão 8 -> 9: IPS, classes de ativo e visão fiscal ----------------------------------------------------------
+
+ESQUEMA_V8 = (Path(__file__).parent / "esquema_v8.sql").read_text(encoding="utf-8")
+TABELAS_V8 = TABELAS_V6 + ("subscricoes_aforro",)
+TABELAS_V9 = ("classes_plataforma", "ips_alvos", "ips_textos", "fiscal_plataforma")
+
+
+def _base_v8(caminho):
+    conn = db.connect(caminho)
+    conn.executescript(ESQUEMA_V8)
+    conn.executescript(
+        """
+        INSERT INTO plataformas (id, nome, categoria, titular, ordem) VALUES
+            (4, 'Corretora Exemplo', 'investimento', 'Ana', 10), (5, 'Crédito Exemplo', 'credito', 'Rui', 20);
+        INSERT INTO registos_mensais VALUES (4, '2026-11', 105000, 5000, '2026-11-01'), (5, '2026-11', -90000, 0, '2026-11-01');
+        INSERT INTO indices (id, nome, perimetro) VALUES (1, 'Inflação', NULL);
+        INSERT INTO valores_indice VALUES (1, '2026-11', 1184200);
+        """
+    )
+    conn.commit()
+    return conn
+
+
+def test_base_v8_migra_para_v9_sem_perder_dados(tmp_path):
+    conn = _base_v8(tmp_path / "v8.db")
+    antes = _conteudo(conn, TABELAS_V8)
+
+    db.init_db(conn)
+
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 9
+    assert _conteudo(conn, TABELAS_V8) == antes  # nem as categorias mudam
+    for tabela in TABELAS_V9:
+        assert conn.execute(f"SELECT COUNT(*) FROM {tabela}").fetchone()[0] == 0
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    db.init_db(conn)  # idempotente
+    assert _conteudo(conn, TABELAS_V8) == antes
+
+
+def test_tabelas_v9_validam_os_dados(tmp_path):
+    conn = _base_v8(tmp_path / "v8.db")
+    db.init_db(conn)
+    conn.execute("INSERT INTO classes_plataforma VALUES (4, 'acoes', 10000)")
+    conn.execute("INSERT INTO ips_alvos VALUES ('acoes', 10000, NULL)")
+    conn.execute("INSERT INTO fiscal_plataforma VALUES (4, 100000, '2026-11-01', 2800)")
+    for sql in (
+        "INSERT INTO classes_plataforma VALUES (9, 'acoes', 10000)",  # plataforma inexistente
+        "INSERT INTO classes_plataforma VALUES (4, 'ouro', 0)",  # peso 0
+        "INSERT INTO classes_plataforma VALUES (4, 'ouro', 10001)",
+        "INSERT INTO ips_alvos VALUES ('ouro', -1, NULL)",
+        "INSERT INTO ips_alvos VALUES ('ouro', 100, 10001)",
+        "INSERT INTO fiscal_plataforma VALUES (5, 1, '2026-11-31', 2800)",  # data impossível
+    ):
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(sql)
+
+
+def test_copia_v9_restaura_e_copia_v8_tambem(tmp_path):
+    conn = _base_v8(tmp_path / "v8.db")
+    db.init_db(conn)
+    conn.executescript(
+        """
+        INSERT INTO classes_plataforma VALUES (4, 'acoes', 8000), (4, 'ouro', 2000);
+        INSERT INTO ips_alvos VALUES ('acoes', 6000, 500), ('liquidez', 4000, NULL);
+        INSERT INTO ips_textos VALUES ('objetivos', 'Exemplo; com "aspas"
+        e duas linhas'), ('revisto_em', '2026-12-07');
+        INSERT INTO fiscal_plataforma VALUES (4, 100000, '2026-11-01', 2800);
+        """
+    )
+    conn.commit()
+    copia = backup.exportar_csv(conn, tmp_path / "backup", agora=datetime(2026, 12, 7, 12, 0, 0))
+
+    restauro.restaurar(copia, tmp_path / "restaurada.db")
+    nova = db.connect(tmp_path / "restaurada.db")
+    assert _conteudo(nova, TABELAS_V9) == _conteudo(conn, TABELAS_V9)
+    nova.close()
+
+    for tabela in TABELAS_V9:  # como uma cópia feita antes da v9
+        (copia / f"{tabela}.csv").unlink()
+    contagens = restauro.restaurar(copia, tmp_path / "restaurada_v8.db")
+    assert all(contagens[t] == 0 for t in TABELAS_V9) and contagens["registos_mensais"] == 2

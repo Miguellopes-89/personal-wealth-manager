@@ -10,12 +10,13 @@ import sqlite3
 import unicodedata
 from pathlib import Path
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 # 2: registos_mensais.data_leitura; 3: tabela configuracao; 4: tabela depositos_desafio;
 # 5: tabela categorias (editáveis na app) e plataformas.categoria passa a apontar para ela;
 # 6: tabelas indices e valores_indice (comparação com índices de referência)
 # 7: tabela subscricoes_aforro (simulação do valor dos Certificados de Aforro no vencimento)
 # 8: categorias `credito` (Créditos) e `imovel` (Casa): património líquido = ativos - dívidas (sem tabelas novas)
+# 9: IPS e classes de ativo (classes_plataforma, ips_alvos, ips_textos) e visão fiscal (fiscal_plataforma)
 
 # Categorias criadas com a base (ou na migração para a v5): (código, nome no ecrã, cor).
 # Depois disso vivem na tabela `categorias` e editam-se na app; o código nunca muda.
@@ -154,6 +155,38 @@ CREATE TABLE IF NOT EXISTS subscricoes_aforro (
     valor_unitario  INTEGER NOT NULL CHECK (valor_unitario >= 100000),
     data_valor      TEXT    NOT NULL CHECK (COALESCE(date(data_valor) = data_valor, 0) AND data_valor >= data_subscricao)
 );
+
+-- Classes de ativo (v9): a composição de cada plataforma por classe, em centésimas de ponto percentual
+-- (45 % -> 4500). As classes validam-se no código (app/ips.py). Sem linhas, vale a classe por defeito da categoria.
+CREATE TABLE IF NOT EXISTS classes_plataforma (
+    plataforma_id INTEGER NOT NULL REFERENCES plataformas(id) ON DELETE CASCADE,
+    classe        TEXT    NOT NULL,
+    peso          INTEGER NOT NULL CHECK (peso > 0 AND peso <= 10000),
+    PRIMARY KEY (plataforma_id, classe)
+) WITHOUT ROWID;
+
+-- IPS (v9): alvo e margem de cada classe (centésimas de ponto; margem NULL = sem banda definida)
+-- e os textos (objetivos, horizonte, tolerância ao risco, regras). São dados pessoais: vivem na base.
+CREATE TABLE IF NOT EXISTS ips_alvos (
+    classe TEXT    PRIMARY KEY,
+    alvo   INTEGER NOT NULL CHECK (alvo BETWEEN 0 AND 10000),
+    margem INTEGER CHECK (margem IS NULL OR margem BETWEEN 0 AND 10000)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS ips_textos (
+    chave TEXT PRIMARY KEY,
+    texto TEXT NOT NULL
+) WITHOUT ROWID;
+
+-- Visão fiscal (v9): custo de aquisição de uma plataforma numa data (lido na corretora ou no extrato) e a taxa
+-- de imposto que se aplicaria ao ganho (centésimas de ponto: 28 % -> 2800). Os aportes registados depois da data
+-- somam-se ao custo (ver app/fiscal.py).
+CREATE TABLE IF NOT EXISTS fiscal_plataforma (
+    plataforma_id INTEGER PRIMARY KEY REFERENCES plataformas(id) ON DELETE CASCADE,
+    custo_cent    INTEGER NOT NULL CHECK (custo_cent >= 0),
+    data_custo    TEXT    NOT NULL CHECK (COALESCE(date(data_custo) = data_custo, 0)),
+    taxa          INTEGER NOT NULL CHECK (taxa BETWEEN 0 AND 10000)
+);
 """
 
 
@@ -224,8 +257,8 @@ def _migrar(conn: sqlite3.Connection) -> None:
     """Atualiza uma base criada por uma versão anterior do esquema, sem perder dados."""
     if "data_leitura" not in _colunas(conn, "registos_mensais"):  # versão 1 -> 2
         conn.execute(f"ALTER TABLE registos_mensais ADD COLUMN {_COLUNA_DATA_LEITURA}")
-    # 2 -> 3, 3 -> 4, 5 -> 6 e 6 -> 7: as tabelas configuracao, depositos_desafio, indices, valores_indice e
-    # subscricoes_aforro são criadas
+    # 2 -> 3, 3 -> 4, 5 -> 6, 6 -> 7 e 8 -> 9: as tabelas configuracao, depositos_desafio, indices, valores_indice,
+    # subscricoes_aforro, classes_plataforma, ips_alvos, ips_textos e fiscal_plataforma são criadas
     # pelo CREATE TABLE IF NOT EXISTS do SCHEMA; uma base antiga fica com elas vazias.
     sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'plataformas'").fetchone()[0]
     if _MARCA_V5 not in sql:  # 4 -> 5

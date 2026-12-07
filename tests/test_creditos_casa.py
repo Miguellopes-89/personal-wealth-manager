@@ -47,7 +47,7 @@ def test_base_nova_tem_creditos_e_casa(conn):
     rotulos = categorias.rotulos(conn)
     assert rotulos["credito"] == "Créditos" and rotulos["imovel"] == "Casa"
     assert list(rotulos)[-2:] == ["credito", "imovel"]  # no fim da lista
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 8
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION >= 8
 
 
 def _base_v7(caminho):
@@ -69,7 +69,7 @@ def test_base_v7_migra_para_v8_sem_perder_dados(tmp_path):
 
     db.init_db(c)
 
-    assert c.execute("PRAGMA user_version").fetchone()[0] == 8
+    assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
     assert [tuple(r) for r in c.execute("SELECT * FROM registos_mensais")] == antes
     rotulos = categorias.rotulos(c)
     assert rotulos["casa"] == "casa"  # a do dono fica como estava

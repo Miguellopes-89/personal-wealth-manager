@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block titulo %}Fiscal{% endblock %}
+{% block conteudo %}
+<div class="cabecalho"><h1>Fiscal</h1></div>
+
+{% if erro_geral %}<div class="banner erro">{{ erro_geral }}</div>{% endif %}
+{% if aviso_backup %}<div class="banner erro">{{ aviso_backup }}</div>{% endif %}
+{% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
+
+<p class="sub notas">Imposto latente: o que se pagaria se o ganho ainda não realizado de cada plataforma fosse
+  realizado hoje. Escreve o custo de aquisição numa data (o "custo" ou "valor investido" que a corretora mostra; num
+  PPR, a soma das entregas) e a taxa. Os aportes registados no check-in depois dessa data somam-se ao custo.
+  É uma estimativa: não substitui a declaração de IRS.</p>
+
+{% set r = resumo %}
+{% if r.linhas %}
+<section class="caixa fiscal" aria-label="Resumo">
+  <div class="resumo-fiscal">
+    <div><span class="sub">Ganho ainda não realizado</span><strong class="{{ 'pos' if r.ganho_cent > 0 else ('neg' if r.ganho_cent < 0) }}">{{ r.ganho_cent|eur }}</strong></div>
+    <div><span class="sub">Imposto latente</span><strong>{{ r.imposto_cent|eur }}</strong></div>
+    <div><span class="sub">Diferença face a {{ taxa_geral|peso }} % em tudo</span><strong>{{ r.diferenca_taxa_geral_cent|eur }}</strong></div>
+  </div>
+</section>
+{% endif %}
+
+<h2>Plataformas</h2>
+<div class="tabela">
+<table>
+  <thead><tr><th>Plataforma</th><th class="num">Valor</th><th class="num">Custo</th><th class="num">Ganho</th><th class="num">Taxa</th><th class="num">Imposto</th><th></th></tr></thead>
+  <tbody>
+  {% for l in r.linhas %}
+    <tr{% if editar and l.plataforma_id == editar.id %} class="a-editar"{% endif %}>
+      <td>{{ l.nome }}<div class="sub">custo a {{ l.data_custo|data }}{% if l.aportes_depois_cent %} + aportes {{ l.aportes_depois_cent|eur }}{% endif %}</div>
+        {% if l.a_atualizar %}<div class="aviso">houve levantamentos depois desta data: atualiza o custo</div>{% endif %}</td>
+      <td class="num">{{ l.valor_cent|eur }}</td>
+      <td class="num">{{ l.custo_cent|eur }}</td>
+      <td class="num {{ 'pos' if l.ganho_cent > 0 else ('neg' if l.ganho_cent < 0) }}">{{ l.ganho_cent|eur }}</td>
+      <td class="num">{{ l.taxa|peso }} %</td>
+      <td class="num">{{ l.imposto_cent|eur }}{% if l.diferenca_taxa_geral_cent > 0 %}<div class="sub">−{{ l.diferenca_taxa_geral_cent|eur }} face a {{ taxa_geral|peso }} %</div>{% endif %}</td>
+      <td><a href="/fiscal/{{ l.plataforma_id }}#formulario">Editar</a></td>
+    </tr>
+  {% endfor %}
+  {% for pid, nome in r.sem_dados %}
+    <tr{% if editar and pid == editar.id %} class="a-editar"{% endif %}>
+      <td>{{ nome }}</td><td colspan="5" class="sub">sem custo escrito</td>
+      <td><a href="/fiscal/{{ pid }}#formulario">Escrever</a></td>
+    </tr>
+  {% endfor %}
+  {% if not r.linhas and not r.sem_dados %}
+    <tr><td colspan="7" class="sub">Não há plataformas ativas com ganho no património financeiro.</td></tr>
+  {% endif %}
+  </tbody>
+</table>
+</div>
+
+{% if editar %}
+<h2 id="formulario">Custo de {{ editar.nome }}</h2>
+<form class="caixa formulario" method="post" action="/fiscal/{{ editar.id }}" data-avisar-sair{% if erros %} data-por-gravar{% endif %}>
+  <div class="grelha">
+    <label class="campo">Custo de aquisição (€)
+      <input type="text" inputmode="decimal" name="custo" value="{{ form.custo }}" required{% if erros.custo %} class="erro"{% endif %}>
+      {% if erros.custo %}<span class="msg-erro">{{ erros.custo }}</span>{% endif %}
+      <span class="sub">Inclui as compras até à data ao lado (com comissões, se a corretora as somar ao custo).</span>
+    </label>
+    <label class="campo">Data do custo
+      <input type="date" name="data_custo" value="{{ form.data_custo }}" required{% if erros.data_custo %} class="erro"{% endif %}>
+      {% if erros.data_custo %}<span class="msg-erro">{{ erros.data_custo }}</span>{% endif %}
+      <span class="sub">Os aportes de leituras depois deste dia somam-se ao custo.</span>
+    </label>
+    <label class="campo">Taxa (%)
+      <input type="text" inputmode="decimal" name="taxa" value="{{ form.taxa }}" required{% if erros.taxa %} class="erro"{% endif %}>
+      {% if erros.taxa %}<span class="msg-erro">{{ erros.taxa }}</span>{% endif %}
+      <span class="sub">{{ taxa_geral|peso }} %: taxa especial do IRS sobre mais-valias e juros. Num PPR a taxa no resgate depende do tempo de cada entrega e das condições do resgate: confirma no documento do produto.</span>
+    </label>
+  </div>
+  <div class="fim">
+    <button type="submit">Gravar</button> <a href="/fiscal">Cancelar</a>
+  </div>
+</form>
+<p class="sub notas">Depois de uma venda dentro da corretora (ex.: trocar um ETF por outro) o custo muda: escreve o
+  novo custo com a data da venda. O imposto dessa venda paga-se no IRS do ano seguinte.</p>
+{% if tem_dados %}
+<div class="zona-acoes">
+  <form class="caixa" method="post" action="/fiscal/{{ editar.id }}/apagar">
+    <strong>Apagar</strong> <span class="sub">Tira esta plataforma da visão fiscal. Não mexe nos saldos.</span>
+    <button type="submit" class="perigo">Apagar</button>
+  </form>
+</div>
+{% endif %}
+<script>document.getElementById("formulario").scrollIntoView();</script>
+{% endif %}
+{% endblock %}

@@ -19,6 +19,8 @@ Regras:
   aporte = prestação paga e ganho = -juros; a casa vale o valor estimado e a reavaliação não é ganho (aparece à parte
   em "De onde veio o crescimento"). Nenhum dos dois entra na alocação nem no perímetro "Património todo" dos índices,
   que mede só o património financeiro.
+- Classes de ativo (v9): o património financeiro dividido por classe (ações, obrigações, ouro, liquidez...) segundo a
+  composição de cada plataforma, contra os alvos do IPS (ver `ips.py`).
 - Desafio das 52 semanas (desde o esquema v4): o previsto pelo plano até hoje divide-se em quatro partes que
   somam sempre o previsto: anteriores ao registo (domingos até à primeira leitura: estão no saldo inicial, não
   foram verificados um a um), confirmados no check-in (`depositos_desafio`), em falta (domingos já cobertos
@@ -31,7 +33,7 @@ from dataclasses import dataclass
 from datetime import date
 from fractions import Fraction
 
-from app import calc, categorias, checkin, configuracao, indices, planos
+from app import calc, categorias, checkin, configuracao, indices, ips, planos
 
 CATEGORIA_FUNDO = categorias.CATEGORIA_FUNDO  # código interno; no ecrã, por defeito, "Fundo de liberdade"
 CATEGORIA_CREDITO = categorias.CATEGORIA_CREDITO
@@ -233,6 +235,7 @@ class Painel:
     categorias: tuple[categorias.Categoria, ...] = ()  # pela ordem do ecrã: nomes e cores (esquema v5)
     crescimento: tuple[Crescimento | None, ...] = ()  # um por mês de `meses`; None no primeiro (não há anterior)
     comparacoes: tuple[Comparacao, ...] = ()  # uma por índice ativo (v6)
+    classes: ips.Alocacao | None = None  # alocação por classe de ativo e alvos do IPS (v9)
 
 
 def _meses_entre(primeiro: str, ultimo: str) -> list[str]:
@@ -392,6 +395,9 @@ def construir_painel(conn: sqlite3.Connection, hoje: date | None = None) -> Pain
         if c in por_categoria_alocacao
     )
 
+    # Alocação por classe de ativo (v9): todo o património financeiro das ativas, com os alvos do IPS
+    classes = ips.alocacao(conn, [(p["id"], p["categoria"], saldos[p["id"]][-1]) for p in plataformas])
+
     # Desafio das 52 semanas: o previsto pelo plano até hoje (domingos do ano civil já passados), dividido
     # entre anteriores ao registo, confirmados, em falta e por confirmar
     desafios: list[ProgressoDesafio] = []
@@ -421,6 +427,7 @@ def construir_painel(conn: sqlite3.Connection, hoje: date | None = None) -> Pain
         categorias=lista_categorias,
         crescimento=crescimento,
         comparacoes=tuple(comparacoes),
+        classes=classes,
     )
 
 

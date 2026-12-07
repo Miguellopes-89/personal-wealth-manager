@@ -62,7 +62,7 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
    dependências, `pip install -r requirements.txt` no venv).
 
 ## Mapa rápido do código
-- `app/db.py` — esquema, versão (`PRAGMA user_version`), migrações, regra do OneDrive, categorias Créditos e Casa (v8).
+- `app/db.py` — esquema, versão (`PRAGMA user_version`), migrações, regra do OneDrive, categorias Créditos e Casa (v8), tabelas do IPS e fiscal (v9).
 - `app/calc.py` — conversão euros↔cêntimos, ganho do mês, formatação de meses.
 - `app/checkin.py` — check-in mensal (saldos, aportes, data da leitura).
 - `app/planos.py` — Desafio das 52 semanas e sugestões de aporte.
@@ -71,6 +71,10 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 - `app/configuracao.py` — valores editáveis guardados na base (despesa mensal de referência).
 - `app/indices.py` — índices de referência e os seus valores mensais (a comparação está em `dashboard.py`).
 - `app/aforro.py` — Certificados de Aforro: subscrições e simulação do valor no vencimento (cenários de taxa).
+- `app/ips.py` — IPS mínimo (textos e alvos por classe), composição de cada plataforma por classe de ativo e alocação (v9).
+- `app/fiscal.py` — custo de aquisição, ganho latente e imposto latente por plataforma (v9).
+- `app/web.py` — templates, filtros e cópia depois de gravar, partilhados por `main.py` e pelos ecrãs em `app/rotas_*.py`
+  (ecrãs novos vão para um `rotas_<ecrã>.py` com `APIRouter`, para o `main.py` não crescer mais).
 - `app/backup.py` / `app/restauro.py` — cópias CSV com data e hora, e restauro.
 - `app/copia_externa.py` — segunda cópia das cópias num disco externo (pasta `PWM-copias` na raiz de D: a Z:).
 - `app/main.py` — rotas web e middleware que só aceita pedidos locais.

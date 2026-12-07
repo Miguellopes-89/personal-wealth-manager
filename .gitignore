@@ -13,7 +13,7 @@ data/
 backup/
 
 # Notas de projeto com detalhes pessoais
-estado-projeto.md
+estado-projeto*.md
 scripts/seed_pessoal.py
 
 # Segredos

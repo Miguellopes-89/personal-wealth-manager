@@ -11,28 +11,10 @@ from pathlib import Path
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 
-from app import aforro, backup, calc, categorias, checkin, configuracao, copia_externa, dashboard, db, indices, plataformas
-
-templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
-templates.env.filters["eur"] = calc.formatar_euros
-templates.env.filters["mes"] = calc.formatar_mes
-
-
-def _pct(valor: float, unidade: str = " %") -> str:
-    """1.234 -> '+1,23 %' (com sinal, vírgula decimal; o menos é o sinal tipográfico)."""
-    texto = f"{abs(valor):.2f}".replace(".", ",")
-    sinal = "+" if valor > 0 else ("−" if valor < 0 and texto != "0,00" else "")
-    return f"{sinal}{texto}{unidade}"
-
-
-templates.env.filters["pct"] = _pct
-templates.env.filters["pp"] = lambda v: _pct(v, " p.p.")
-templates.env.filters["data"] = lambda d: d.strftime("%d/%m/%Y")
-templates.env.filters["inteiro"] = lambda n: f"{n:,}".replace(",", ".")
-templates.env.filters["vu"] = aforro.vu_para_texto
-templates.env.filters["taxa"] = aforro.taxa_para_texto
+from app import (aforro, backup, calc, categorias, checkin, configuracao, copia_externa, dashboard, db, fiscal, indices,
+                 plataformas, rotas_fiscal, rotas_ips)
+from app.web import _pct, backup_depois_de_mudar as _backup_depois_de_mudar, form_texto as _form_texto, templates
 
 AVISOS = {
     calc.AVISO_GANHO_NEGATIVO: "Ganho negativo: confirma o saldo e o aporte (erro de registo ou perda real).",
@@ -49,6 +31,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Personal Wealth Manager", lifespan=lifespan)
+app.include_router(rotas_ips.router)  # /ips (v9)
+app.include_router(rotas_fiscal.router)  # /fiscal (v9)
 
 # Só se responde a pedidos para a própria máquina: um domínio externo que passe a apontar para 127.0.0.1
 # (DNS rebinding) chega com outro Host e é recusado.
@@ -90,6 +74,7 @@ def _ecra_painel(request: Request, conn, *, despesa_texto=None, erro_despesa=Non
         "msg": msg,
         "aviso_backup": aviso_backup,
         "aforro": aforro.resumo(conn),
+        "fiscal": fiscal.resumo(conn),
         "aviso_copia_externa": copia_externa.aviso(backup.pasta_backup_por_defeito()),
     }
     return templates.TemplateResponse(request, "dashboard.html", contexto, status_code=status_code)
@@ -305,15 +290,6 @@ async def checkin_gravar(request: Request):
 
 # --- Plataformas -------------------------------------------------------------
 
-def _backup_depois_de_mudar(conn) -> str | None:
-    """Cópia de segurança depois de uma alteração; se falhar, devolve o aviso (a alteração fica)."""
-    try:
-        backup.exportar_csv(conn, backup.pasta_backup_por_defeito())
-    except Exception as exc:
-        return f"Gravado, mas a cópia de segurança falhou ({type(exc).__name__}: {exc}). Carrega em Guardar e sair para tentar outra vez."
-    return None
-
-
 def _ecra_plataformas(request: Request, conn, *, editar=None, form=None, erros=None, msg=None, erro_geral=None,
                       aviso_backup=None, status_code=200, erros_categorias=None, nomes_categorias=None,
                       msg_categorias=None, saltar_para=None):
@@ -351,10 +327,6 @@ def _ecra_plataformas(request: Request, conn, *, editar=None, form=None, erros=N
 def _campo_do_erro(exc: ValueError) -> str:
     """Campo do formulário onde mostrar um erro de gravação: posição escolhida ou nome repetido."""
     return "posicao" if isinstance(exc, plataformas.PosicaoInvalida) else "nome"
-
-
-def _form_texto(form) -> dict[str, str]:
-    return {k: str(v) for k, v in form.items()}
 
 
 @app.get("/plataformas", response_class=HTMLResponse)

@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block titulo %}IPS e classes de ativo{% endblock %}
+{% block conteudo %}
+<div class="cabecalho"><h1>IPS e classes de ativo</h1></div>
+
+{% if erro_geral %}<div class="banner erro">{{ erro_geral }}</div>{% endif %}
+{% if aviso_backup %}<div class="banner erro">{{ aviso_backup }}</div>{% endif %}
+{% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
+
+<p class="sub notas">O IPS (declaração de política de investimento) é o que decidiram por escrito, para consultar
+  antes de decidir à pressa. A app não sugere alvos: escreve-os vocês. A alocação conta todo o património
+  financeiro (sem créditos nem casa) pela composição de cada plataforma.</p>
+
+<section class="caixa" aria-label="Alocação atual por classe">
+  <h2>Alocação atual</h2>
+  {% set classes = alocacao %}{% include "_classes.html" %}
+</section>
+
+<h2 id="politica">Política{% if revisto_em %} <span class="sub">revista a {{ revisto_em|data }}</span>{% endif %}</h2>
+<form class="caixa formulario" method="post" action="/ips/textos" data-avisar-sair{% if erros_textos %} data-por-gravar{% endif %}>
+  <div class="grelha">
+    {% for chave, titulo, ajuda in textos_ips %}
+    <label class="campo">{{ titulo }}
+      <textarea name="{{ chave }}"{% if erros_textos[chave] %} class="erro"{% endif %}>{{ form_textos[chave] }}</textarea>
+      {% if erros_textos[chave] %}<span class="msg-erro">{{ erros_textos[chave] }}</span>{% endif %}
+      <span class="sub">{{ ajuda }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  <div class="fim"><button type="submit">Gravar política</button>
+    <span class="sub">Gravar marca a data de revisão de hoje. Revejam pelo menos uma vez por ano.</span></div>
+</form>
+
+<h2 id="alvos">Alvos por classe</h2>
+<form class="caixa formulario" method="post" action="/ips/alvos" data-avisar-sair{% if erros_alvos %} data-por-gravar{% endif %}>
+  {% if erros_alvos._soma %}<p class="msg-erro">{{ erros_alvos._soma }}</p>{% endif %}
+  <div class="tabela">
+  <table>
+    <thead><tr><th>Classe</th><th class="num">Alvo (%)</th><th class="num">Margem (± p.p.)</th></tr></thead>
+    <tbody>
+    {% for codigo, rotulo, cor in lista_classes %}
+      <tr>
+        <td>{{ rotulo }}</td>
+        <td class="num"><input type="text" inputmode="decimal" class="input-pct{{ ' erro' if erros_alvos['alvo_' + codigo] }}" name="alvo_{{ codigo }}" value="{{ form_alvos.get('alvo_' + codigo, '') }}" aria-label="Alvo de {{ rotulo }}">
+          {% if erros_alvos['alvo_' + codigo] %}<div class="msg-erro">{{ erros_alvos['alvo_' + codigo] }}</div>{% endif %}</td>
+        <td class="num"><input type="text" inputmode="decimal" class="input-pct{{ ' erro' if erros_alvos['margem_' + codigo] }}" name="margem_{{ codigo }}" value="{{ form_alvos.get('margem_' + codigo, '') }}" aria-label="Margem de {{ rotulo }}">
+          {% if erros_alvos['margem_' + codigo] %}<div class="msg-erro">{{ erros_alvos['margem_' + codigo] }}</div>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="fim"><button type="submit">Gravar alvos</button>
+    <span class="sub">Os alvos somam 100 %. Classe em branco = sem alvo. Com margem, o painel avisa quando a classe sai da banda alvo ± margem. Tudo em branco apaga os alvos.</span></div>
+</form>
+
+<h2 id="plataformas">Composição de cada plataforma</h2>
+<div class="tabela">
+<table>
+  <thead><tr><th>Plataforma</th><th>Composição</th><th class="num">Saldo</th><th></th></tr></thead>
+  <tbody>
+  {% for p in plataformas %}
+    <tr{% if editar and p.id == editar.id %} class="a-editar"{% endif %}>
+      <td>{{ p.nome }}<div class="sub">{{ p.categoria }}</div></td>
+      <td>{% for rotulo, peso in p.pesos %}{{ rotulo }} {{ peso|peso }} %{% if not loop.last %} · {% endif %}{% endfor %}
+        {% if p.por_defeito %}<div class="sub">por defeito da categoria</div>{% endif %}</td>
+      <td class="num">{% if p.saldo_cent is none %}<span class="sub">sem registo</span>{% else %}{{ p.saldo_cent|eur }}{% endif %}</td>
+      <td><a href="/ips/classes/{{ p.id }}#composicao">Editar</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="sub">Ainda não há plataformas ativas no património financeiro.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="sub notas">Numa corretora ou num PPR, a composição vem do peso de cada fundo na carteira e, num fundo misto,
+  da ficha do fundo (ex.: 80 % ações e 20 % obrigações). Basta rever quando a carteira muda bastante.</p>
+
+{% if editar %}
+<h2 id="composicao">Composição de {{ editar.nome }}</h2>
+<form class="caixa formulario" method="post" action="/ips/classes/{{ editar.id }}" data-avisar-sair{% if erros_classes %} data-por-gravar{% endif %}>
+  {% if erros_classes._soma %}<p class="msg-erro">{{ erros_classes._soma }}</p>{% endif %}
+  <div class="grelha">
+    {% for codigo, rotulo, cor in lista_classes %}
+    <label class="campo">{{ rotulo }} (%)
+      <input type="text" inputmode="decimal" name="{{ codigo }}" value="{{ form_classes.get(codigo, '') }}"{% if erros_classes[codigo] %} class="erro"{% endif %}>
+      {% if erros_classes[codigo] %}<span class="msg-erro">{{ erros_classes[codigo] }}</span>{% endif %}
+    </label>
+    {% endfor %}
+  </div>
+  <div class="fim">
+    <button type="submit">Gravar composição</button> <a href="/ips#plataformas">Cancelar</a>
+    <span class="sub">Somam 100 %. Tudo em branco volta ao defeito da categoria ({{ defeito_editar }}).</span>
+  </div>
+</form>
+{% endif %}
+
+{% if saltar_para %}
+<script>
+  // Ecrã devolvido por um POST ou aberto em edição: desce-se até à secção certa.
+  document.getElementById("{{ saltar_para }}").scrollIntoView();
+</script>
+{% endif %}
+{% endblock %}

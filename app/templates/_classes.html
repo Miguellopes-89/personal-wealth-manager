@@ -1,0 +1,34 @@
+{# Alocação por classe de ativo contra os alvos do IPS (v9). Usado no painel e em /ips. Precisa de `classes` (ips.Alocacao). #}
+{% if not classes.linhas %}
+<p class="sub">Sem saldo no património financeiro.</p>
+{% else %}
+<div class="barra-classes" aria-hidden="true">
+  {% for l in classes.linhas if l.valor_cent %}<span style="width: {{ '%.3f'|format(l.percentagem) }}%; background: {{ l.cor }}"></span>{% endfor %}
+</div>
+<div class="tabela">
+<table class="tabela-classes">
+  <thead><tr><th>Classe</th><th class="num">Valor</th><th class="num">Real</th>{% if classes.tem_alvos %}<th class="num">Alvo</th><th class="num">Diferença</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for l in classes.linhas %}
+    <tr>
+      <td><span class="cor" style="background: {{ l.cor }}"></span>{{ l.rotulo }}</td>
+      <td class="num">{{ l.valor_cent|eur }}</td>
+      <td class="num">{{ '%.1f'|format(l.percentagem)|replace('.', ',') }} %</td>
+      {% if classes.tem_alvos %}
+      {% if l.alvo %}
+      <td class="num">{{ l.alvo.alvo|peso }} %{% if l.alvo.margem is not none %}<div class="sub">± {{ l.alvo.margem|peso }} p.p.</div>{% endif %}</td>
+      <td class="num {{ 'aviso' if l.estado in ('acima', 'abaixo') }}">{{ l.diferenca_pp|pp }}{% if l.estado %}<div class="sub">{{ 'dentro da margem' if l.estado == 'dentro' else l.estado + ' da margem' }}</div>{% endif %}</td>
+      {% else %}
+      <td class="num sub">—</td><td class="num sub">sem alvo</td>
+      {% endif %}
+      {% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr><th>Património financeiro</th><th class="num">{{ classes.total_cent|eur }}</th><th class="num">100 %</th>{% if classes.tem_alvos %}<th></th><th></th>{% endif %}</tr></tfoot>
+</table>
+</div>
+{% if classes.por_classificar_cent %}
+<p class="aviso">{{ classes.por_classificar_cent|eur }} por classificar: escreve a composição dessas plataformas em <a href="/ips#plataformas">IPS e classes</a>.</p>
+{% endif %}
+{% endif %}
