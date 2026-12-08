@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block titulo %}Rotas do extrato{% endblock %}
+{% macro campos(e, err) %}
+  <div class="grelha">
+    <label class="campo">Nome da rota
+      <input type="text" name="nome" value="{{ e.get('nome', '') }}" maxlength="40" required placeholder="ex.: Pela conta intermédia A"{% if err.nome %} class="erro"{% endif %}>
+      {% if err.nome %}<span class="msg-erro">{{ err.nome }}</span>{% endif %}
+    </label>
+    <label class="campo">Conta intermédia (opcional)
+      <select name="conta"{% if err.conta %} class="erro"{% endif %}>
+        <option value=""{% if not e.get('conta') %} selected{% endif %}>Sem conta no PWM</option>
+        {% for p in plataformas %}
+        <option value="{{ p.id }}"{% if e.get('conta') == p.id|string %} selected{% endif %}>{{ p.nome }}{% if not p.ativa %} (inativa){% endif %}</option>
+        {% endfor %}
+      </select>
+      {% if err.conta %}<span class="msg-erro">{{ err.conta }}</span>{% endif %}
+    </label>
+  </div>
+  <fieldset class="destinos-rota">
+    <legend>Plataformas que esta rota abastece</legend>
+    {% for p in plataformas %}
+    <label class="opcao"><input type="checkbox" name="destino" value="{{ p.id }}"{% if p.id|string in e.get('destinos', []) %} checked{% endif %}> {{ p.nome }}{% if not p.ativa %} <span class="sub">(inativa)</span>{% endif %}</label>
+    {% endfor %}
+    {% if err.destinos %}<span class="msg-erro">{{ err.destinos }}</span>{% endif %}
+  </fieldset>
+{% endmacro %}
+{% block conteudo %}
+<div class="cabecalho">
+  <h1>Rotas do extrato</h1>
+  <p class="sub"><a href="/extrato">Extrato</a> · <a href="/extrato/revisao">Revisão</a> · <a href="/extrato/regras">Regras</a> · <a href="/extrato/categorias">Categorias</a></p>
+</div>
+
+{% if aviso_backup %}<div class="banner{% if aviso_backup.grave %} erro{% endif %}">{{ aviso_backup }}</div>{% endif %}
+{% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
+
+<p class="sub">Uma rota é o caminho do dinheiro quando não vai direto da Conta Principal para a plataforma: sai para
+  uma conta intermédia e daí segue para uma ou mais plataformas. Na conferência com o check-in compara-se o
+  <strong>total</strong>: o que saiu para a rota vs a soma dos aportes das plataformas que ela abastece. Uma plataforma
+  só pode estar numa rota. Depois de criar a rota, ligue-lhe a categoria das transferências para a conta intermédia
+  em <a href="/extrato/categorias">Categorias</a>. Os movimentos ligados diretamente a uma plataforma da rota (ex.: um
+  levantamento que volta à Conta Principal) contam no total da rota.</p>
+
+{% for r in rotas %}
+{% set k = 'r' ~ r.id %}
+{% set e = escrito.get(k) or {'nome': r.nome, 'conta': (r.conta_intermedia_id or '')|string, 'destinos': r.destinos|map('first')|map('string')|list} %}
+<form method="post" action="/extrato/rotas/{{ r.id }}" class="caixa formulario rota" id="{{ k }}" data-avisar-sair{% if erros.get(k) %} data-por-gravar{% endif %}>
+  {{ campos(e, erros.get(k, {})) }}
+  <div class="fim">
+    <button type="submit" class="secundario">Gravar</button>
+    {% if not r.n_categorias %}<button type="submit" class="perigo" formaction="/extrato/rotas/{{ r.id }}/apagar" formnovalidate>Apagar</button>{% endif %}
+    <span class="sub">{{ r.n_categorias }} categoria(s) ligada(s)</span>
+  </div>
+</form>
+{% endfor %}
+
+<h2 id="nova">Nova rota</h2>
+{% set en = escrito.get('nova', {}) %}
+<form method="post" action="/extrato/rotas" class="caixa formulario" data-avisar-sair{% if erros.get('nova') %} data-por-gravar{% endif %}>
+  {{ campos(en, erros.get('nova', {})) }}
+  <div class="fim"><button type="submit">Criar rota</button></div>
+</form>
+
+{% if saltar_para %}
+<script>
+  document.getElementById("{{ saltar_para }}")?.scrollIntoView({block: "center"});
+</script>
+{% endif %}
+{% endblock %}

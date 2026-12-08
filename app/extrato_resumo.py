@@ -9,8 +9,13 @@ Regras de docs/especificacao-extratos.md:
 - movimentos internos e por classificar ficam à parte: não são receita, despesa nem poupança;
 - um mês está **completo** quando há um extrato gerado depois do último dia desse mês; só meses completos entram na
   média dos últimos 6 meses.
-Por agora as prestações dos créditos contam inteiras como despesa: a separação juros/capital (com o check-in do mês
-seguinte) é a fase 5.
+
+Créditos (fase 5, secção 7 da especificação): as prestações estão em categorias de despesa ligadas a uma plataforma
+da categoria Créditos. Os juros da prestação debitada no mês M são `−ganho` do registo dessa plataforma no check-in
+de M+1 (a "fotografia" do dia 1 mostra o mês anterior): `ganho = saldo(M+1) − saldo(M) − aporte(M+1)`, com o saldo
+guardado negativo. Nas contas do mês, **juros = despesa** e **capital = prestação − juros = poupança** (Dívida ›
+Amortização de capital), calculado aqui, sem mexer nos movimentos. Sem os check-ins de M e M+1, ou com juros
+impossíveis (negativos ou maiores do que a prestação), a prestação conta inteira como despesa e o ecrã avisa.
 """
 from __future__ import annotations
 
@@ -63,6 +68,43 @@ class Interno:
 
 
 @dataclass(frozen=True)
+class Credito:
+    """Prestação de um crédito num mês, separada em juros e capital com o check-in do mês seguinte."""
+    plataforma_id: int
+    nome: str
+    prestacao_cent: int  # o que saiu no mês para este crédito (positivo; estornos abatem)
+    juros_cent: int | None  # −ganho do registo de M+1; None = falta um dos check-ins (`falta`)
+    falta: str | None = None  # o mês (AAAA-MM) do check-in que falta para saber os juros
+    aviso: str | None = None  # juros impossíveis: a prestação conta inteira como despesa
+    categorias: tuple[tuple[int, int], ...] = ()  # (categoria_id, prestação) de cada categoria ligada
+
+    @property
+    def confirmado(self) -> bool:
+        return self.juros_cent is not None and self.aviso is None
+
+    @property
+    def capital_cent(self) -> int:
+        """Prestação − juros; 0 enquanto os juros não estão confirmados (a prestação conta toda como despesa)."""
+        return self.prestacao_cent - self.juros_cent if self.confirmado else 0
+
+    def capital_por_categoria(self) -> dict[int, int]:
+        """O capital repartido pelas categorias ligadas a este crédito, na proporção da prestação de cada uma
+        (o arredondamento fica na última, para a soma bater ao cêntimo). Quase sempre há uma só categoria."""
+        capital = self.capital_cent
+        if not capital:
+            return {}
+        itens = sorted(self.categorias)
+        resultado, resto = {}, capital
+        for i, (cid, prestacao) in enumerate(itens):
+            if i == len(itens) - 1:
+                resultado[cid] = resto
+            else:
+                resultado[cid] = arredondar(Fraction(capital * prestacao, self.prestacao_cent))
+                resto -= resultado[cid]
+        return resultado
+
+
+@dataclass(frozen=True)
 class ResumoMes:
     mes: str
     completo: bool
@@ -75,6 +117,23 @@ class ResumoMes:
     pendentes_cent: int  # líquido, com o sinal do extrato
     total_cent: int  # soma de todos os montantes do mês = variação do saldo da conta
     internos: tuple[Interno, ...] = ()
+    creditos: tuple[Credito, ...] = ()
+    capital_cent: int = 0  # capital amortizado: já tirado das despesas e somado à poupança
+
+    @property
+    def mes_seguinte(self) -> str:
+        """O check-in que dá os juros das prestações deste mês."""
+        return mes_seguinte(self.mes)
+
+    @property
+    def juros_cent(self) -> int:
+        """Juros confirmados das prestações do mês (fazem parte das despesas)."""
+        return sum(c.juros_cent for c in self.creditos if c.confirmado)
+
+    @property
+    def creditos_por_confirmar(self) -> tuple[Credito, ...]:
+        """Créditos cuja prestação conta inteira como despesa (falta check-in ou juros impossíveis)."""
+        return tuple(c for c in self.creditos if not c.confirmado)
 
     @property
     def sobra_cent(self) -> int:
@@ -123,22 +182,25 @@ def _somas(conn: sqlite3.Connection) -> dict[str, dict[str, tuple[int, int]]]:
 
 
 def _resumo(mes: str, somas: dict[str, tuple[int, int]], completo: bool,
-            internos: tuple[Interno, ...] = ()) -> ResumoMes:
+            internos: tuple[Interno, ...] = (), creditos: tuple[Credito, ...] = ()) -> ResumoMes:
     def soma(tipo: str) -> int:
         return somas.get(tipo, (0, 0))[0]
 
+    capital = sum(c.capital_cent for c in creditos)
     return ResumoMes(
         mes=mes,
         completo=completo,
         movimentos=sum(n for _, n in somas.values()),
         receitas_cent=soma("receita"),
-        despesas_cent=-soma("despesa"),
-        poupanca_cent=-soma("poupanca"),
+        despesas_cent=-soma("despesa") - capital,
+        poupanca_cent=-soma("poupanca") + capital,
         internos_cent=soma("interno"),
         pendentes=somas.get("pendente", (0, 0))[1],
         pendentes_cent=soma("pendente"),
         total_cent=sum(s for s, _ in somas.values()),
         internos=internos,
+        creditos=creditos,
+        capital_cent=capital,
     )
 
 
@@ -157,17 +219,77 @@ def _internos(conn: sqlite3.Connection, mes: str) -> tuple[Interno, ...]:
     )
 
 
+def mes_seguinte(mes: str) -> str:
+    i = calc.mes_para_indice(mes) + 1
+    return f"{i // 12:04d}-{i % 12 + 1:02d}"
+
+
+def creditos(conn: sqlite3.Connection) -> dict[str, tuple[Credito, ...]]:
+    """{mês: créditos com prestação nesse mês}, com os juros tirados do check-in do mês seguinte.
+
+    Prestação = o que saiu nas categorias de despesa ligadas a uma plataforma da categoria Créditos (`credito`).
+    """
+    prestacoes: dict[str, dict[int, dict[int, int]]] = {}
+    nomes: dict[int, str] = {}
+    for r in conn.execute(
+        """SELECT substr(m.data_operacao, 1, 7) AS mes, p.id AS pid, p.nome, c.id AS cid,
+                  SUM(m.montante_cent) AS soma
+           FROM extrato_movimentos m JOIN extrato_categorias c ON c.id = m.categoria_id
+           JOIN extrato_grupos g ON g.id = c.grupo_id JOIN plataformas p ON p.id = c.plataforma_id
+           WHERE g.tipo = 'despesa' AND p.categoria = 'credito'
+           GROUP BY mes, p.id, c.id"""
+    ):
+        prestacoes.setdefault(r["mes"], {}).setdefault(r["pid"], {})[r["cid"]] = -r["soma"]
+        nomes[r["pid"]] = r["nome"]
+    if not prestacoes:
+        return {}
+    registos = {
+        (r["plataforma_id"], r["mes"]): (r["saldo_cent"], r["aporte_cent"])
+        for r in conn.execute(
+            """SELECT r.plataforma_id, r.mes, r.saldo_cent, r.aporte_cent FROM registos_mensais r
+               JOIN plataformas p ON p.id = r.plataforma_id WHERE p.categoria = 'credito'""")
+    }
+    resultado: dict[str, tuple[Credito, ...]] = {}
+    for mes, por_plataforma in prestacoes.items():
+        seguinte = mes_seguinte(mes)
+        lista = []
+        for pid, por_categoria in sorted(por_plataforma.items(), key=lambda x: nomes[x[0]].lower()):
+            prestacao = sum(por_categoria.values())
+            antes, depois = registos.get((pid, mes)), registos.get((pid, seguinte))
+            juros = falta = aviso = None
+            if depois is None:
+                falta = seguinte
+            elif antes is None:
+                falta = mes
+            else:
+                juros = -(depois[0] - antes[0] - depois[1])
+                if prestacao <= 0:
+                    aviso = "sem prestação a separar neste mês (estornos?)"
+                elif juros < 0:
+                    aviso = (f"juros negativos ({calc.formatar_euros(-juros)} a menos) no check-in de "
+                             f"{calc.formatar_mes(seguinte)}: confira o capital em dívida e a prestação")
+                elif juros > prestacao:
+                    aviso = (f"juros ({calc.formatar_euros(juros)}) maiores do que a prestação: confira o check-in "
+                             f"de {calc.formatar_mes(seguinte)}")
+            lista.append(Credito(pid, nomes[pid], prestacao, juros, falta, aviso,
+                                 tuple(sorted(por_categoria.items()))))
+        resultado[mes] = tuple(lista)
+    return resultado
+
+
 def resumo_mes(conn: sqlite3.Connection, mes: str) -> ResumoMes:
     """Resumo de um mês (AAAA-MM), com o detalhe dos movimentos internos."""
     calc.mes_para_indice(mes)
-    return _resumo(mes, _somas(conn).get(mes, {}), mes in meses_completos(conn), _internos(conn, mes))
+    return _resumo(mes, _somas(conn).get(mes, {}), mes in meses_completos(conn), _internos(conn, mes),
+                   creditos(conn).get(mes, ()))
 
 
 def evolucao(conn: sqlite3.Connection) -> list[ResumoMes]:
     """Um resumo por mês com movimentos, do mais antigo para o mais recente (sem o detalhe dos internos)."""
     somas = _somas(conn)
     completos = meses_completos(conn)
-    return [_resumo(m, somas[m], m in completos) for m in sorted(somas)]
+    por_mes = creditos(conn)
+    return [_resumo(m, somas[m], m in completos, creditos=por_mes.get(m, ())) for m in sorted(somas)]
 
 
 def mes_por_defeito(conn: sqlite3.Connection) -> str | None:
@@ -196,7 +318,8 @@ class LinhaDespesa:
     mes_cent: int
     anterior_cent: int
     media_cent: int | None  # None = sem meses completos antes deste
-    movimentos: tuple[MovimentoDespesa, ...] = ()  # os do mês escolhido (o detalhe que dá `mes_cent`)
+    movimentos: tuple[MovimentoDespesa, ...] = ()  # os do mês escolhido
+    capital_cent: int = 0  # prestação de crédito: capital do mês escolhido, já tirado de `mes_cent` (vai à poupança)
 
     @property
     def diferenca_cent(self) -> int:
@@ -252,6 +375,15 @@ def despesa_por_categoria(conn: sqlite3.Connection, mes: str) -> DespesaPorCateg
             por_cat.setdefault(r["id"], {})[r["mes"]] = -r["soma"]
             nomes[r["id"]] = r["nome"]
 
+    # Créditos: em cada mês, o capital amortizado sai da categoria da prestação (fica só os juros).
+    capital: dict[str, dict[int, int]] = {}
+    for m, lista in creditos(conn).items():
+        if m in usados:
+            for c in lista:
+                for cid, valor in c.capital_por_categoria().items():
+                    capital.setdefault(m, {})[cid] = valor
+                    por_cat[cid][m] -= valor
+
     detalhe: dict[int, list[MovimentoDespesa]] = {}
     for r in conn.execute(
         """SELECT m.categoria_id, m.data_operacao, m.descricao, m.montante_cent
@@ -265,10 +397,12 @@ def despesa_por_categoria(conn: sqlite3.Connection, mes: str) -> DespesaPorCateg
             MovimentoDespesa(r["data_operacao"], r["descricao"], r["montante_cent"]))
 
     def linha(cat_id: int | None, nome: str, valores: dict[str, int]) -> LinhaDespesa:
+        capital_mes = sum(capital.get(mes, {}).values()) if cat_id is None else capital.get(mes, {}).get(cat_id, 0)
         return LinhaDespesa(cat_id, nome, valores.get(mes, 0), valores.get(anterior, 0),
-                            _media([valores.get(m, 0) for m in janela]), tuple(detalhe.get(cat_id, ())))
+                            _media([valores.get(m, 0) for m in janela]), tuple(detalhe.get(cat_id, ())), capital_mes)
 
-    linhas = [linha(i, nomes[i], v) for i, v in por_cat.items() if any(v.values())]
+    com_capital = {cid for por in capital.values() for cid in por}
+    linhas = [linha(i, nomes[i], v) for i, v in por_cat.items() if any(v.values()) or i in com_capital]
     linhas.sort(key=lambda l: (-l.mes_cent, -l.anterior_cent, l.nome.lower()))
     total: dict[str, int] = {}
     for v in por_cat.values():

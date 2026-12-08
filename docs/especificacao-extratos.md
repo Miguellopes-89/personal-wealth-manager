@@ -284,6 +284,8 @@ só na apresentação.
 4. **Resumo do mês, despesa por categoria com comparação e evolução.**
 5. **Créditos (juros/capital), conferência por rota, saldo da Conta Principal, despesa de referência automática e
    cartão no painel.**
+   *Feito a 08/12/2026:* créditos (juros/capital) e conferência por rota (com o ecrã `/extrato/rotas`). *Por fazer:*
+   saldo da Conta Principal, despesa de referência automática e cartão no painel.
 6. `scripts/seed_demo.py` com um extrato fictício de 3 meses; README e registo técnico.
 
 ## 14. Critérios de aceitação

@@ -3,7 +3,7 @@
 {% block conteudo %}
 <div class="cabecalho">
   <h1>Extrato da Conta Principal</h1>
-  <p class="sub"><a href="/extrato/revisao">Revisão</a> · <a href="/extrato/regras">Regras</a> · <a href="/extrato/categorias">Categorias</a></p>
+  <p class="sub"><a href="/extrato/revisao">Revisão</a> · <a href="/extrato/regras">Regras</a> · <a href="/extrato/categorias">Categorias</a> · <a href="/extrato/rotas">Rotas</a></p>
 </div>
 
 {% if erro %}<div class="banner erro">{{ erro }}</div>{% endif %}
@@ -68,8 +68,36 @@
     <div><span class="sub">Para poupança e investimento</span><strong>{{ r.poupanca_cent|eur }}</strong></div>
     <div><span class="sub">Variação do saldo da conta</span><strong>{{ r.total_cent|eur }}</strong></div>
   </div>
-  <p class="sub">Taxa de poupança = (receitas − despesas) ÷ receitas. As prestações dos créditos contam, por agora,
-    inteiras como despesa: a parte de capital amortizado ainda não é separada dos juros.</p>
+  <p class="sub">Taxa de poupança = (receitas − despesas) ÷ receitas.</p>
+  {% if r.creditos %}
+  <h3>Créditos <span class="sub">(juros = despesa; capital amortizado = poupança)</span></h3>
+  <div class="tabela">
+  <table class="tabela-creditos">
+    <thead><tr><th>Crédito</th><th class="num">Prestação</th><th class="num">Juros</th><th class="num">Capital</th></tr></thead>
+    <tbody>
+    {% for c in r.creditos %}
+      <tr>
+        <td>{{ c.nome }}
+          {% if c.aviso %}<div class="msg-erro">{{ c.aviso }}: a prestação conta inteira como despesa.</div>
+          {% elif not c.confirmado %}<div class="sub">Juros por confirmar no check-in de {{ c.falta|mes }}: a prestação conta inteira como despesa.</div>{% endif %}
+        </td>
+        <td class="num">{{ c.prestacao_cent|eur }}</td>
+        <td class="num">{% if c.confirmado %}{{ c.juros_cent|eur }}{% else %}—{% endif %}</td>
+        <td class="num">{% if c.confirmado %}{{ c.capital_cent|eur }}{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    {% if r.creditos|length > 1 %}
+    <tfoot><tr><th>Total</th><td class="num">{{ r.creditos|sum(attribute='prestacao_cent')|eur }}</td>
+      <td class="num">{{ r.juros_cent|eur }}</td><td class="num">{{ r.capital_cent|eur }}</td></tr></tfoot>
+    {% endif %}
+  </table>
+  </div>
+  <p class="sub">Os juros da prestação de {{ r.mes|mes }} vêm do check-in de {{ r.mes_seguinte|mes }}:
+    variação do capital em dívida menos a prestação gravada. Se a prestação incluir seguros ou serviços, essa parte fica
+    nos juros (é custo, o que está certo para a taxa de poupança). O capital amortizado já está fora das despesas e
+    dentro de "Para poupança e investimento".</p>
+  {% endif %}
   {% if r.internos %}
   <h3>Movimentos internos <span class="sub">(saldo líquido; não são receita, despesa nem poupança)</span></h3>
   <table class="tabela-aforro">
@@ -98,6 +126,8 @@
   {% for l in d.categorias %}
   <details class="despesa-linha">
     <summary><span class="despesa-nome">{{ l.nome }}</span>{{ valores(l) }}</summary>
+    {% if l.capital_cent %}<p class="sub despesa-movs">Só os juros: {{ l.capital_cent|eur }} de capital amortizado
+      passaram para a poupança.</p>{% endif %}
     {% if l.movimentos %}
     <ul class="despesa-movs">
       {% for m in l.movimentos %}
@@ -117,6 +147,44 @@
   aparece quando houver 3 meses completos antes do mês escolhido.{% endif %}</p>
 {% else %}
 <p class="sub">Sem despesas classificadas em {{ d.mes|mes }} nem em {{ d.anterior|mes }}.</p>
+{% endif %}
+
+{% set cf = conferencia %}
+<h2 id="conferencia">Conferência com o check-in</h2>
+<p class="sub">O que saiu da Conta Principal em {{ cf.mes|mes }} comparado com os aportes do check-in de
+  {{ cf.mes_checkin|mes }} (a leitura do dia 1 mostra o mês anterior). Só mostra diferenças: o check-in nunca é alterado.</p>
+{% if cf.linhas %}
+<div class="tabela">
+<table class="tabela-conferencia">
+  <thead><tr><th>Plataforma ou rota</th><th class="num">Extrato</th><th class="num">Check-in</th><th class="num">Diferença</th></tr></thead>
+  <tbody>
+  {% for l in cf.linhas %}
+    <tr>
+      <td>{% if l.tipo == 'rota' %}Rota {{ l.nome }}<div class="sub">{{ l.destinos|join(', ') or 'sem plataformas de destino' }}</div>
+        {% elif l.tipo == 'credito' %}{{ l.nome }} <span class="sub">(prestação)</span>{% else %}{{ l.nome }}{% endif %}
+        {% if l.sem_registo %}<div class="sub">Sem registo no check-in de {{ cf.mes_checkin|mes }}: {{ l.sem_registo|join(', ') }}</div>{% endif %}
+      </td>
+      <td class="num">{{ l.extrato_cent|eur }}</td>
+      <td class="num">{% if l.checkin_cent is none %}—{% else %}{{ l.checkin_cent|eur }}{% endif %}</td>
+      {% set dif = l.diferenca_cent %}
+      <td class="num">{% if dif is none %}—{% elif dif == 0 %}<span class="pos">bate</span>{% else %}<span class="neg">{{ '+' if dif > 0 }}{{ dif|eur }}</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if not cf.ha_checkin %}<div class="banner">Ainda não há check-in de {{ cf.mes_checkin|mes }}: a conferência
+  de {{ cf.mes|mes }} fica completa depois dele.</div>
+{% elif cf.diferencas %}<p class="sub">Diferença = extrato − check-in. Causas normais: um depósito feito depois da data
+  da leitura (entra no mês seguinte); o débito semanal de domingo que só aparece no extrato na segunda-feira; dinheiro
+  parado na conta intermédia de uma rota.</p>{% endif %}
+{% else %}
+<p class="sub">Nada a conferir em {{ cf.mes|mes }}: ligue as categorias de poupança e das prestações às plataformas
+  (ou a uma <a href="/extrato/rotas">rota</a>) em <a href="/extrato/categorias">Categorias</a>.</p>
+{% endif %}
+{% if cf.sem_ligacao %}
+<p class="sub">Aportes no check-in de {{ cf.mes_checkin|mes }} sem ligação ao extrato (nada a comparar):
+  {% for nome, aporte in cf.sem_ligacao %}{{ nome }} {{ aporte|eur }}{{ ', ' if not loop.last }}{% endfor %}.</p>
 {% endif %}
 
 <h2>Evolução mensal</h2>

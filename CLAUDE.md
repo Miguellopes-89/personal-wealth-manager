@@ -81,6 +81,9 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
   nada); ecrãs `/extrato/categorias`, `/extrato/regras` e `/extrato/revisao` em `app/rotas_classificacao.py`.
 - `app/extrato_resumo.py` — extrato, fase 4 (só leitura): meses completos, resumo do mês e taxa de poupança,
   despesa por categoria (mês anterior e média de até 6 meses completos) e evolução; ecrã em `/extrato?mes=AAAA-MM`.
+  Fase 5: prestações dos créditos separadas em juros (despesa) e capital (poupança) com o check-in de M+1 (`creditos`).
+- `app/extrato_conferencia.py` — extrato, fase 5: rotas (conta intermédia e plataformas de destino) e conferência do mês M
+  com os aportes do check-in de M+1 (só lê); ecrã `/extrato/rotas` em `app/rotas_conferencia.py`, conferência em `/extrato`.
 - `app/web.py` — templates, filtros e cópia depois de gravar, partilhados por `main.py` e pelos ecrãs em `app/rotas_*.py`
   (ecrãs novos vão para um `rotas_<ecrã>.py` com `APIRouter`, para o `main.py` não crescer mais).
 - `app/backup.py` / `app/restauro.py` — cópias CSV com data e hora, e restauro.

@@ -13,7 +13,8 @@
 <p class="sub">Tipo › Grupo › Categoria. Os quatro tipos são fixos (as contas do mês fazem-se com eles); grupos e
   categorias são seus: dê-lhes os nomes reais (salários, plataformas, filhos). Renomear não mexe nos movimentos.
   Uma categoria com movimentos ou regras não se apaga: desative-a (deixa de aparecer na revisão).
-  A plataforma ligada serve à conferência com o check-in (prestações dos créditos e aportes).</p>
+  A ligação serve à conferência com o check-in: uma plataforma (aportes; nos créditos, a prestação, que a app separa
+  em juros e capital) ou uma <a href="/extrato/rotas">rota</a> (dinheiro que passa por uma conta intermédia).</p>
 
 {% for tipo, rotulo, grupos_tipo in arvore %}
 <h2 id="tipo-{{ tipo }}">{{ rotulo }}</h2>
@@ -48,12 +49,21 @@
             <option value="{{ gg.id }}"{% if grupo_escolhido == gg.id|string %} selected{% endif %}>{{ rot }} › {{ gg.nome }}</option>
           {% endfor %}
         </select>
-        <select name="plataforma" aria-label="Plataforma ligada à categoria {{ c.nome }}">
-          {% set plat_escolhida = e.get('plataforma', (c.plataforma_id or '')|string) %}
-          <option value=""{% if not plat_escolhida %} selected{% endif %}>Sem plataforma</option>
+        <select name="plataforma" aria-label="Plataforma ou rota ligada à categoria {{ c.nome }}">
+          {% set plat_escolhida = e.get('plataforma', ('r' ~ c.rota_id) if c.rota_id else (c.plataforma_id or '')|string) %}
+          <option value=""{% if not plat_escolhida %} selected{% endif %}>Sem ligação</option>
+          <optgroup label="Plataformas">
           {% for p in plataformas %}
             <option value="{{ p.id }}"{% if plat_escolhida == p.id|string %} selected{% endif %}>{{ p.nome }}{% if not p.ativa %} (inativa){% endif %}</option>
           {% endfor %}
+          </optgroup>
+          {% if rotas %}
+          <optgroup label="Rotas">
+          {% for r in rotas %}
+            <option value="r{{ r.id }}"{% if plat_escolhida == 'r' ~ r.id %} selected{% endif %}>Rota {{ r.nome }}</option>
+          {% endfor %}
+          </optgroup>
+          {% endif %}
         </select>
         <label class="opcao"><input type="checkbox" name="ativa" value="1"{% if (e and e.get('ativa') == '1') or (not e and c.ativa) %} checked{% endif %}> Ativa</label>
         <span class="botoes">

@@ -68,6 +68,8 @@ class Categoria:
     ordem: int
     n_movimentos: int = 0
     n_regras: int = 0
+    rota_id: int | None = None  # fase 5: em vez de uma plataforma, uma rota (conferência pelo total da rota)
+    rota: str | None = None
 
     @property
     def protegida(self) -> bool:
@@ -97,14 +99,15 @@ def categorias(conn: sqlite3.Connection) -> list[Categoria]:
     ordem_tipo = " ".join(f"WHEN '{t}' THEN {i}" for i, (t, _) in enumerate(TIPOS))
     return [
         Categoria(r["id"], r["grupo_id"], r["tipo"], r["grupo"], r["nome"], r["plataforma_id"], r["plataforma"],
-                  bool(r["ativa"]), r["ordem"], r["n_mov"], r["n_regras"])
+                  bool(r["ativa"]), r["ordem"], r["n_mov"], r["n_regras"], r["rota_id"], r["rota"])
         for r in conn.execute(
             f"""SELECT c.id, c.grupo_id, g.tipo, g.nome AS grupo, c.nome, c.plataforma_id, p.nome AS plataforma,
-                       c.ativa, c.ordem,
+                       c.ativa, c.ordem, c.rota_id, ro.nome AS rota,
                        (SELECT COUNT(*) FROM extrato_movimentos m WHERE m.categoria_id = c.id) AS n_mov,
                        (SELECT COUNT(*) FROM extrato_regras r WHERE r.categoria_id = c.id) AS n_regras
                 FROM extrato_categorias c JOIN extrato_grupos g ON g.id = c.grupo_id
                 LEFT JOIN plataformas p ON p.id = c.plataforma_id
+                LEFT JOIN extrato_rotas ro ON ro.id = c.rota_id
                 ORDER BY CASE g.tipo {ordem_tipo} END, g.ordem, g.id, c.ordem, c.id"""
         )
     ]
@@ -227,6 +230,14 @@ def _plataforma(conn: sqlite3.Connection, plataforma_id: int | None) -> int | No
     return plataforma_id
 
 
+def _rota(conn: sqlite3.Connection, rota_id: int | None) -> int | None:
+    if rota_id is None:
+        return None
+    if not conn.execute("SELECT 1 FROM extrato_rotas WHERE id = ?", (rota_id,)).fetchone():
+        raise ValueError("Rota inexistente")
+    return rota_id
+
+
 def criar_categoria(conn: sqlite3.Connection, grupo_id: int, nome: str) -> int:
     g = _grupo(conn, grupo_id)
     nome = _validar_nome_categoria(conn, g, nome, None)
@@ -240,8 +251,8 @@ def criar_categoria(conn: sqlite3.Connection, grupo_id: int, nome: str) -> int:
 
 
 def editar_categoria(conn: sqlite3.Connection, categoria_id: int, *, nome: str, grupo_id: int,
-                     plataforma_id: int | None, ativa: bool) -> None:
-    """Nome, grupo (de qualquer tipo), plataforma ligada e ativa/inativa. Uma categoria inativa deixa de aparecer na
+                     plataforma_id: int | None, ativa: bool, rota_id: int | None = None) -> None:
+    """Nome, grupo (de qualquer tipo), plataforma OU rota ligada e ativa/inativa. Uma categoria inativa deixa de aparecer na
     revisão e nas regras novas; os movimentos e regras que já tem ficam como estão."""
     atual = categoria(conn, categoria_id)
     if atual.protegida:
@@ -249,6 +260,9 @@ def editar_categoria(conn: sqlite3.Connection, categoria_id: int, *, nome: str, 
     g = _grupo(conn, grupo_id)
     nome = _validar_nome_categoria(conn, g, nome, categoria_id)
     plataforma_id = _plataforma(conn, plataforma_id)
+    rota_id = _rota(conn, rota_id)
+    if plataforma_id is not None and rota_id is not None:
+        raise ValueError("Ligue a categoria a uma plataforma ou a uma rota, não às duas")
     with conn:
         if grupo_id != atual.grupo_id:  # vai para o fim do grupo novo
             ordem = conn.execute(
@@ -257,9 +271,9 @@ def editar_categoria(conn: sqlite3.Connection, categoria_id: int, *, nome: str, 
         else:
             ordem = atual.ordem
         conn.execute(
-            "UPDATE extrato_categorias SET nome = ?, grupo_id = ?, plataforma_id = ?, ativa = ?, ordem = ? "
-            "WHERE id = ?",
-            (nome, grupo_id, plataforma_id, int(bool(ativa)), ordem, categoria_id),
+            "UPDATE extrato_categorias SET nome = ?, grupo_id = ?, plataforma_id = ?, rota_id = ?, ativa = ?, "
+            "ordem = ? WHERE id = ?",
+            (nome, grupo_id, plataforma_id, rota_id, int(bool(ativa)), ordem, categoria_id),
         )
 
 

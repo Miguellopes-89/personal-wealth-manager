@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from starlette.datastructures import UploadFile
 
-from app import classificacao, db, extrato, extrato_resumo
+from app import classificacao, db, extrato, extrato_conferencia, extrato_resumo
 from app.web import backup_depois_de_mudar, templates
 
 router = APIRouter()
@@ -28,7 +28,8 @@ def _ecra(request: Request, conn, *, mes=None, previa=None, dados_json=None, msg
 
 
 def _resumo(conn, mes: str | None) -> dict:
-    """Fase 4: resumo do mês escolhido (por defeito o último completo), despesa por categoria e evolução.
+    """Fases 4 e 5: resumo do mês escolhido (por defeito o último completo, com juros e capital dos créditos),
+    despesa por categoria, evolução e conferência com o check-in do mês seguinte.
     Um mês sem movimentos, ou mal escrito, no endereço cai no mês por defeito."""
     lista = extrato_resumo.meses(conn)
     if mes not in lista:
@@ -43,6 +44,7 @@ def _resumo(conn, mes: str | None) -> dict:
         "despesa": extrato_resumo.despesa_por_categoria(conn, mes),
         "evolucao": evolucao,
         "grafico": extrato_resumo.dados_grafico(evolucao),
+        "conferencia": extrato_conferencia.conferencia(conn, mes),
     }
 
 

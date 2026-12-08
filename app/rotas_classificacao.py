@@ -42,6 +42,7 @@ def _ecra_categorias(request: Request, conn, *, msg=None, erros=None, escrito=No
         "grupos": [(t, rot, g) for t, rot, gs in cl.arvore(conn) for g in gs],
         "plataformas": conn.execute(
             "SELECT id, nome, ativa FROM plataformas ORDER BY ativa DESC, ordem, nome").fetchall(),
+        "rotas": conn.execute("SELECT id, nome FROM extrato_rotas ORDER BY nome COLLATE NOCASE").fetchall(),
         "rotulos_tipo": cl.ROTULOS_TIPO, "motivo_protegida": cl.MOTIVO_PROTEGIDA,
         "msg": msg, "erros": erros or {}, "escrito": escrito or {}, "aviso_backup": aviso_backup,
         "saltar_para": saltar_para,
@@ -158,12 +159,19 @@ async def categoria_editar(request: Request, categoria_id: int):
             grupo_id = _inteiro(form.get("grupo"))
             if grupo_id is None:
                 raise ValueError("Escolha o grupo")
-            plataforma = form.get("plataforma") or None
-            plataforma_id = _inteiro(plataforma) if plataforma else None
-            if plataforma and plataforma_id is None:
-                raise ValueError("Plataforma inexistente")
+            # "Ligação": "" = nenhuma, "<id>" = plataforma, "r<id>" = rota (fase 5).
+            ligacao = form.get("plataforma") or ""
+            plataforma_id = rota_id = None
+            if ligacao.startswith("r"):
+                rota_id = _inteiro(ligacao[1:])
+                if rota_id is None:
+                    raise ValueError("Rota inexistente")
+            elif ligacao:
+                plataforma_id = _inteiro(ligacao)
+                if plataforma_id is None:
+                    raise ValueError("Plataforma inexistente")
             cl.editar_categoria(conn, categoria_id, nome=form.get("nome", ""), grupo_id=grupo_id,
-                                plataforma_id=plataforma_id, ativa=form.get("ativa") == "1")
+                                plataforma_id=plataforma_id, rota_id=rota_id, ativa=form.get("ativa") == "1")
         except LookupError as exc:
             return _falhou(request, conn, chave, form, str(exc), 404)
         except ValueError as exc:

@@ -332,3 +332,11 @@ form.regra .fim { flex-wrap: wrap; }
   .tabela-evolucao .col-poupanca { display: none; }
   .despesa-movs { padding-left: .75rem; }
 }
+
+/* Extrato, fase 5: créditos (juros/capital), conferência com o check-in e rotas */
+.tabela-creditos tfoot th, .tabela-creditos tfoot td { font-weight: 600; }
+.tabela-creditos td .msg-erro, .tabela-creditos td .sub, .tabela-conferencia td .sub { white-space: normal; }
+.destinos-rota { border: 0; padding: 0; margin: .75rem 0 0; display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.destinos-rota legend { font-size: .9rem; color: var(--secundario); padding: 0; margin-bottom: .25rem; }
+.destinos-rota .msg-erro { flex-basis: 100%; }
+form.rota { margin-bottom: 1rem; scroll-margin-top: 16px; }

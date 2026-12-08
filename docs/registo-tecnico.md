@@ -21,6 +21,68 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 08/12/2026 — extrato-fase-5-creditos-e-conferencia-pwm
+Esquema **v10** (sem mudança) · 888 testes (864 + 24), corridos pelo Claude num venv à parte (Windows, Python 3.14.6)
+
+**Objetivo:** a parte da fase 5 de `docs/especificacao-extratos.md` pedida pelo dono: créditos (juros e capital) e
+conferência com o check-in (secções 7 e 8). As tabelas e ligações já vinham da v10: **sem migração**.
+
+**Créditos (`app/extrato_resumo.py`):**
+- Prestação = o que saiu nas categorias de **despesa** ligadas a uma plataforma da categoria `credito`.
+- Juros da prestação do mês M = `−ganho` do registo dessa plataforma em **M+1**:
+  `−(saldo(M+1) − saldo(M) − aporte(M+1))` (saldo guardado negativo). Exige os registos de M **e** de M+1 (um registo
+  mais antigo daria juros de dois meses); sem eles, `falta` diz qual e a prestação conta inteira como despesa.
+- Juros negativos ou maiores do que a prestação (ou prestação ≤ 0): `aviso` e a prestação conta inteira como despesa
+  (não se inventa um capital com dados errados).
+- Capital = prestação − juros: sai das despesas e entra na poupança do mês (`ResumoMes.capital_cent`,
+  `juros_cent`, `creditos`, `creditos_por_confirmar`, `mes_seguinte`). A identidade "nenhum cêntimo perdido" mantém-se.
+- Despesa por categoria: a linha da prestação mostra só os juros (no mês, no anterior e na média), com
+  `LinhaDespesa.capital_cent` para o ecrã dizer quanto passou para a poupança; a linha fica visível mesmo a 0 € (crédito
+  a 0 %). Com várias categorias no mesmo crédito, o capital reparte-se pela proporção da prestação (o arredondamento
+  fica na última). A evolução e o gráfico já usam os valores separados.
+
+**Conferência (`app/extrato_conferencia.py`, novo):**
+- **Rotas:** criar, editar (nome, conta intermédia opcional, destinos) e apagar (só sem categorias ligadas). Nome
+  único sem contar acentos nem maiúsculas; **uma plataforma só pode ser destino de uma rota**. Créditos não aparecem
+  como destino.
+- **Conferência do mês M** com os aportes do registo **M+1**: uma linha por rota (o que saiu para a rota + o que foi
+  direto a plataformas da rota, ex.: um levantamento que volta, vs soma dos aportes dos destinos com registo; os sem
+  registo listados), uma por plataforma ligada fora de rotas, e os créditos (prestação vs aporte). Diferença =
+  extrato − check-in. À parte, os aportes do check-in de plataformas sem ligação ao extrato. Só lê: nunca altera o
+  check-in (testado).
+- Categorias: `classificacao.editar_categoria(..., rota_id=)`, plataforma **ou** rota (recusa as duas). No ecrã, o
+  campo "plataforma" aceita `r<id>` para uma rota (a lista tem dois grupos, Plataformas e Rotas); o valor numérico
+  continua a ser plataforma (compatível com a fase 3).
+
+**Ecrãs:** `/extrato/rotas` (novo, `app/rotas_conferencia.py` + `extrato_rotas.html`, link "Rotas" no cabeçalho do
+extrato); em `/extrato`, tabela "Créditos" no resumo (prestação, juros, capital, "juros por confirmar no check-in de
+MM-AAAA" ou aviso) e secção **"Conferência com o check-in"** (tabela, "bate" a verde, causas normais de diferença, aviso
+quando ainda não há check-in de M+1). Sai o aviso provisório da fase 4.
+
+**Fica para depois (resto da fase 5 da especificação):** saldo da Conta Principal vs check-in, despesa de referência
+automática (6 meses completos) e cartão "Último mês completo" no painel.
+
+**Testes:** `tests/test_extrato_creditos.py` (12: sem e com check-in de M+1 calculado à mão, nenhum cêntimo perdido,
+falta o registo de M, juros impossíveis, crédito a 0 %, plataforma que não é crédito, despesa por categoria só com
+juros, duas categorias no mesmo crédito, evolução, ecrã) e `tests/test_extrato_conferencia.py` (12: rotas, validações,
+apagar, categoria com rota, conferência sem check-in, a bater, com diferenças e sem registo, nunca altera o check-in,
+aporte sem movimento, ecrãs).
+
+**Verificado:** 888 testes; no browser com uma base fictícia temporária: juros 150,00 € / capital 450,00 € no resumo,
+conferência com rota +100,00 €, plataforma −25,00 €, crédito "bate"; 11-2026 com "juros por confirmar no check-in de
+12-2026"; `/extrato`, `/extrato/rotas` e `/extrato/categorias` sem scroll horizontal a 420 px; sem erros de JavaScript.
+
+**Por confirmar:** `pytest -q` no venv do Windows do dono; com a base real: ligar as prestações aos créditos, criar as
+rotas (Revolut, ActivoBank) e conferir 10-2026 e 11-2026 com os check-ins de 11 e 12-2026.
+
+**Ficheiros:** novos `app/extrato_conferencia.py`, `app/rotas_conferencia.py`, `app/templates/extrato_rotas.html`,
+`tests/test_extrato_creditos.py`, `tests/test_extrato_conferencia.py`; alterados `app/extrato_resumo.py`,
+`app/classificacao.py`, `app/rotas_classificacao.py`, `app/rotas_extrato.py`, `app/main.py`,
+`app/templates/extrato.html`, `app/templates/extrato_categorias.html`, `app/static/css/pwm.css`, `CLAUDE.md`,
+`docs/especificacao-extratos.md`, este registo.
+
+---
+
 ## Sessão 08/12/2026 (continuação) — despesa por categoria simplificada
 Esquema **v10** (sem mudança) · 864 testes (861 + 3), corridos pelo Claude num venv à parte (Windows)
 
