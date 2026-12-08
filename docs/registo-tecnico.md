@@ -21,6 +21,36 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 08/12/2026 (continuação) — despesa por categoria simplificada
+Esquema **v10** (sem mudança) · 864 testes (861 + 3), corridos pelo Claude num venv à parte (Windows)
+
+**Problema (visto pelo dono no ecrã com os dados reais, depois de `7b4441c`):** a tabela misturava linhas de grupo
+(Habitação, Alimentação, Transportes = soma das categorias por baixo) com as categorias, sem se perceber que eram somas;
+não havia forma de ver que movimentos davam cada valor; a "Média" (um só mês completo) repetia o mês anterior. Nas
+capturas do dono o negrito e o recuo das linhas de grupo não apareciam: causa provável, o browser a usar o `pwm.css`
+antigo (o `StaticFiles` não manda `Cache-Control`). Por confirmar: não foi reproduzido.
+
+**Decisões do dono (08/12):** lista simples por categoria, com os movimentos ao carregar; gráfico da evolução com os
+últimos 12 meses.
+
+**Mudanças:**
+- `despesa_por_categoria` devolve `categorias` (lista sem grupos, da que gastou mais no mês para a que gastou menos;
+  empate pelo mês anterior) e cada linha traz os `movimentos` do mês (data, descritivo, montante com o sinal do extrato).
+  **Diferença passa a ser mês − mês anterior** (as duas colunas ao lado). A média só se mostra com **3 ou mais meses
+  completos** antes do mês (`mostra_media`, `MINIMO_MESES_MEDIA`); continua calculada até 6.
+- Ecrã: cada categoria é um `<details>` (abre sem JavaScript); a 420 px ficam nome, mês e diferença.
+- `dados_grafico` usa só os últimos 12 meses (`MESES_GRAFICO`); a tabela da evolução tem todos.
+- `base.html`: `pwm.css?v=<data do ficheiro>` (`versao_css` em `web.py`), para o browser buscar o CSS novo depois de
+  cada `git pull`. `test_layout.py` ajustado.
+
+**Verificado:** 864 testes; no browser com dados fictícios: 1280 e 420 px sem scroll horizontal, o clique abre os
+movimentos, sem erros de JavaScript. **Por confirmar:** o ecrã com os dados reais.
+
+**Ficheiros:** `app/extrato_resumo.py`, `app/web.py`, `app/templates/base.html`, `app/templates/extrato.html`,
+`app/static/css/pwm.css`, `tests/test_extrato_resumo.py`, `tests/test_layout.py`, este registo.
+
+---
+
 ## Sessão 08/12/2026 — extrato-fase-4-resumo-despesa-por-categoria-pwm
 Esquema **v10** (sem mudança) · 861 testes (833 + 28), corridos pelo Claude num venv à parte (Windows, Python 3.14)
 

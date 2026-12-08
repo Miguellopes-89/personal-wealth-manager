@@ -31,6 +31,9 @@ templates.env.filters["vu"] = aforro.vu_para_texto
 templates.env.filters["taxa"] = aforro.taxa_para_texto
 templates.env.filters["peso"] = ips.peso_para_texto
 templates.env.filters["percentagem"] = extrato_resumo.percentagem_texto
+# O endereço do CSS muda quando o ficheiro muda: sem isto o browser pode continuar a usar a cópia antiga depois de
+# um `git pull` (o StaticFiles não manda Cache-Control e o browser guarda o ficheiro por heurística).
+templates.env.globals["versao_css"] = int((Path(__file__).parent / "static" / "css" / "pwm.css").stat().st_mtime)
 
 
 class AvisoCopia(str):

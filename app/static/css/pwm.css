@@ -308,14 +308,27 @@ form.regra .fim { flex-wrap: wrap; }
   .mov-topo { grid-template-columns: minmax(0, 1fr) auto; }
   .mov-topo .sub { grid-column: 1 / -1; }
 }
-/* Extrato, fase 4: despesa por categoria (grupo em destaque, categorias recuadas) */
-.tabela-despesa th[scope=row] { font-weight: 400; text-align: left; }
-.tabela-despesa tr.grupo th, .tabela-despesa tr.grupo td { font-weight: 600; }
-.tabela-despesa tr.categoria th { padding-left: 1.75rem; }
-.tabela-despesa tfoot th, .tabela-despesa tfoot td { font-weight: 600; }
+/* Extrato, fase 4: despesa por categoria (lista simples; cada linha abre os movimentos do mês) */
+.lista-despesa { background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); }
+.lista-despesa { --colunas: minmax(0, 1fr) repeat(3, minmax(6.5rem, auto)); }
+.lista-despesa.com-media { --colunas: minmax(0, 1fr) repeat(4, minmax(6.5rem, auto)); }
+.despesa-cab, .despesa-linha > summary, .despesa-total { display: grid; grid-template-columns: var(--colunas); gap: .75rem; align-items: baseline; padding: .65rem .75rem; border-bottom: 1px solid var(--linha); }
+.despesa-cab { font-size: .8rem; font-weight: 500; color: var(--secundario); }
+.despesa-linha > summary { cursor: pointer; list-style: none; }
+.despesa-linha > summary::-webkit-details-marker { display: none; }
+.despesa-linha > summary:hover { background: var(--acento-suave); }
+.despesa-nome::before { content: "▸"; display: inline-block; width: 1rem; color: var(--secundario); transition: transform .15s; }
+.despesa-linha[open] .despesa-nome::before { transform: rotate(90deg); }
+.despesa-total { font-weight: 600; border-bottom: 0; }
+.despesa-total > span:first-child { padding-left: 1rem; }
+.lista-despesa .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.despesa-movs { list-style: none; margin: 0; padding: .25rem .75rem .6rem 1.75rem; border-bottom: 1px solid var(--linha); background: var(--fundo, #f6f7f9); }
+.despesa-movs li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .75rem; padding: .3rem 0; font-size: .9rem; }
+.despesa-movs .mov-desc { overflow-wrap: anywhere; }
+.tabela-evolucao td { white-space: nowrap; }
 @media (max-width: 600px) {
-  .tabela-despesa .col-anterior { display: none; }
-  .tabela-despesa tr.categoria th { padding-left: 1rem; }
+  .lista-despesa, .lista-despesa.com-media { --colunas: minmax(0, 1fr) repeat(2, auto); }
+  .lista-despesa .col-anterior, .lista-despesa .col-media { display: none; }
   .tabela-evolucao .col-poupanca { display: none; }
+  .despesa-movs { padding-left: .75rem; }
 }
-.tabela-evolucao td, .tabela-despesa td { white-space: nowrap; }

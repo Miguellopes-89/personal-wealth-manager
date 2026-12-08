@@ -16,12 +16,13 @@ from __future__ import annotations
 
 import calendar
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from fractions import Fraction
 
 from app import calc
 
 MESES_MEDIA = 6
+MESES_GRAFICO = 12
 
 
 def ultimo_dia(mes: str) -> str:
@@ -182,24 +183,25 @@ def mes_por_defeito(conn: sqlite3.Connection) -> str | None:
 # --- Despesa por categoria ----------------------------------------------------------------------------------------
 
 @dataclass(frozen=True)
+class MovimentoDespesa:
+    data: str
+    descricao: str
+    montante_cent: int  # com o sinal do extrato: − saiu, + estorno
+
+
+@dataclass(frozen=True)
 class LinhaDespesa:
-    categoria_id: int | None  # None = linha de total do grupo
+    categoria_id: int | None  # None = linha do total
     nome: str
     mes_cent: int
     anterior_cent: int
     media_cent: int | None  # None = sem meses completos antes deste
+    movimentos: tuple[MovimentoDespesa, ...] = ()  # os do mês escolhido (o detalhe que dá `mes_cent`)
 
     @property
-    def diferenca_cent(self) -> int | None:
-        """Mês − média (positivo = gastou mais do que costuma)."""
-        return None if self.media_cent is None else self.mes_cent - self.media_cent
-
-
-@dataclass
-class GrupoDespesa:
-    nome: str
-    categorias: list[LinhaDespesa] = field(default_factory=list)
-    total: LinhaDespesa | None = None
+    def diferenca_cent(self) -> int:
+        """Mês − mês anterior (positivo = gastou mais)."""
+        return self.mes_cent - self.anterior_cent
 
 
 @dataclass(frozen=True)
@@ -207,8 +209,16 @@ class DespesaPorCategoria:
     mes: str
     anterior: str
     meses_media: tuple[str, ...]  # os meses completos usados na média (até 6, antes do mês escolhido)
-    grupos: tuple[GrupoDespesa, ...]
+    categorias: tuple[LinhaDespesa, ...]  # da que gastou mais no mês para a que gastou menos
     total: LinhaDespesa
+
+    @property
+    def mostra_media(self) -> bool:
+        """Com menos de 3 meses completos a média só repete o mês anterior: não se mostra."""
+        return len(self.meses_media) >= MINIMO_MESES_MEDIA
+
+
+MINIMO_MESES_MEDIA = 3
 
 
 def _media(valores: list[int]) -> int | None:
@@ -218,9 +228,10 @@ def _media(valores: list[int]) -> int | None:
 def despesa_por_categoria(conn: sqlite3.Connection, mes: str) -> DespesaPorCategoria:
     """Despesa de cada categoria no mês, no mês anterior e em média nos últimos 6 meses completos antes do mês.
 
-    Só aparecem as categorias com despesa em algum desses meses (inativas incluídas: os movimentos contam na mesma).
-    A média soma as despesas de cada mês da janela e divide pelo número de meses (um mês sem despesa numa categoria
-    conta como zero); é arredondada ao cêntimo só no fim.
+    Lista simples (sem linhas de grupo), da categoria que gastou mais no mês para a que gastou menos; cada linha traz
+    os movimentos do mês que dão o seu valor. Só aparecem as categorias com despesa em algum desses meses (inativas
+    incluídas: os movimentos contam na mesma). A média soma as despesas de cada mês da janela e divide pelo número de
+    meses (um mês sem despesa numa categoria conta como zero); é arredondada ao cêntimo só no fim.
     """
     calc.mes_para_indice(mes)
     anterior = mes_anterior(mes)
@@ -229,10 +240,9 @@ def despesa_por_categoria(conn: sqlite3.Connection, mes: str) -> DespesaPorCateg
     usados = {mes, anterior, *janela}
 
     por_cat: dict[int, dict[str, int]] = {}
-    info: dict[int, sqlite3.Row] = {}
+    nomes: dict[int, str] = {}
     for r in conn.execute(
-        """SELECT c.id, c.nome, c.ordem, g.id AS grupo_id, g.nome AS grupo, g.ordem AS grupo_ordem,
-                  substr(m.data_operacao, 1, 7) AS mes, SUM(m.montante_cent) AS soma
+        """SELECT c.id, c.nome, substr(m.data_operacao, 1, 7) AS mes, SUM(m.montante_cent) AS soma
            FROM extrato_movimentos m JOIN extrato_categorias c ON c.id = m.categoria_id
            JOIN extrato_grupos g ON g.id = c.grupo_id
            WHERE g.tipo = 'despesa'
@@ -240,33 +250,37 @@ def despesa_por_categoria(conn: sqlite3.Connection, mes: str) -> DespesaPorCateg
     ):
         if r["mes"] in usados:
             por_cat.setdefault(r["id"], {})[r["mes"]] = -r["soma"]
-            info[r["id"]] = r
+            nomes[r["id"]] = r["nome"]
+
+    detalhe: dict[int, list[MovimentoDespesa]] = {}
+    for r in conn.execute(
+        """SELECT m.categoria_id, m.data_operacao, m.descricao, m.montante_cent
+           FROM extrato_movimentos m JOIN extrato_categorias c ON c.id = m.categoria_id
+           JOIN extrato_grupos g ON g.id = c.grupo_id
+           WHERE g.tipo = 'despesa' AND m.data_operacao LIKE ? || '-%'
+           ORDER BY m.data_operacao, m.id""",
+        (mes,),
+    ):
+        detalhe.setdefault(r["categoria_id"], []).append(
+            MovimentoDespesa(r["data_operacao"], r["descricao"], r["montante_cent"]))
 
     def linha(cat_id: int | None, nome: str, valores: dict[str, int]) -> LinhaDespesa:
         return LinhaDespesa(cat_id, nome, valores.get(mes, 0), valores.get(anterior, 0),
-                            _media([valores.get(m, 0) for m in janela]))
+                            _media([valores.get(m, 0) for m in janela]), tuple(detalhe.get(cat_id, ())))
 
-    grupos: dict[int, GrupoDespesa] = {}
-    somas_grupo: dict[int, dict[str, int]] = {}
+    linhas = [linha(i, nomes[i], v) for i, v in por_cat.items() if any(v.values())]
+    linhas.sort(key=lambda l: (-l.mes_cent, -l.anterior_cent, l.nome.lower()))
     total: dict[str, int] = {}
-    ids = sorted(info, key=lambda i: (info[i]["grupo_ordem"], info[i]["grupo_id"], info[i]["ordem"], i))
-    for cat_id in ids:
-        r, valores = info[cat_id], por_cat[cat_id]
-        if not any(valores.values()):
-            continue
-        g = grupos.setdefault(r["grupo_id"], GrupoDespesa(r["grupo"]))
-        g.categorias.append(linha(cat_id, r["nome"], valores))
-        sg = somas_grupo.setdefault(r["grupo_id"], {})
-        for m, v in valores.items():
-            sg[m] = sg.get(m, 0) + v
-            total[m] = total.get(m, 0) + v
-    for gid, g in grupos.items():
-        g.total = linha(None, g.nome, somas_grupo[gid])
-    return DespesaPorCategoria(mes, anterior, janela, tuple(grupos.values()), linha(None, "Total", total))
+    for v in por_cat.values():
+        for m, valor in v.items():
+            total[m] = total.get(m, 0) + valor
+    return DespesaPorCategoria(mes, anterior, janela, tuple(linhas), linha(None, "Total", total))
 
 
 def dados_grafico(lista: list[ResumoMes]) -> dict:
-    """Séries para o gráfico de evolução (cêntimos; os meses em AAAA-MM)."""
+    """Séries para o gráfico de evolução: no máximo os últimos 12 meses, para as barras continuarem legíveis
+    (a tabela da evolução tem todos). Cêntimos; os meses em AAAA-MM."""
+    lista = lista[-MESES_GRAFICO:]
     return {
         "meses": [r.mes for r in lista],
         "receitas_cent": [r.receitas_cent for r in lista],

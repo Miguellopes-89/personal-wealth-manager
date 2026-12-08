@@ -176,23 +176,43 @@ def test_evolucao(com_dados):
 # --- despesa por categoria --------------------------------------------------------------------------------------
 
 def _linhas(d):
-    return {c.nome: (c.mes_cent, c.anterior_cent, c.media_cent, c.diferenca_cent)
-            for g in d.grupos for c in g.categorias}
+    return {c.nome: (c.mes_cent, c.anterior_cent, c.media_cent, c.diferenca_cent) for c in d.categorias}
 
 
-def test_despesa_por_categoria_com_media_de_dois_meses(com_dados):
+def test_despesa_por_categoria_lista_simples_ordenada(com_dados):
     d = er.despesa_por_categoria(com_dados, "2026-12")
     assert d.anterior == "2026-11"
     assert d.meses_media == ("2026-10", "2026-11")
+    assert not d.mostra_media  # só 2 meses completos: a média repetiria o mês anterior
     assert _linhas(d) == {
-        "Mercearia": (2000, 39000, 34500, -32500),
-        "Restaurantes e cafés": (0, 6000, 3000, -3000),  # um mês sem despesa conta como zero na média
-        "Luz": (0, 0, 2500, -2500),
+        "Mercearia": (2000, 39000, 34500, -37000),
+        "Restaurantes e cafés": (0, 6000, 3000, -6000),  # um mês sem despesa conta como zero na média
+        "Luz": (0, 0, 2500, 0),
     }
-    assert [g.nome for g in d.grupos] == ["Utilidades", "Alimentação"]  # pela ordem dos grupos
-    alimentacao = d.grupos[1].total
-    assert (alimentacao.mes_cent, alimentacao.anterior_cent, alimentacao.media_cent) == (2000, 45000, 37500)
+    # Sem linhas de grupo; da que gastou mais no mês para a que gastou menos (empate: o mês anterior).
+    assert [c.nome for c in d.categorias] == ["Mercearia", "Restaurantes e cafés", "Luz"]
     assert (d.total.mes_cent, d.total.anterior_cent, d.total.media_cent) == (2000, 45000, 40000)
+
+
+def test_cada_categoria_traz_os_movimentos_do_mes(com_dados):
+    d = er.despesa_por_categoria(com_dados, "2026-11")
+    mercearia = next(c for c in d.categorias if c.nome == "Mercearia")
+    assert [(m.data, m.descricao, m.montante_cent) for m in mercearia.movimentos] == [
+        ("2026-11-03", "Supermercado X", -40000),
+        ("2026-11-04", "Supermercado X estorno", 1000),
+    ]
+    assert -sum(m.montante_cent for m in mercearia.movimentos) == mercearia.mes_cent
+    luz = next(c for c in d.categorias if c.nome == "Luz")
+    assert luz.mes_cent == 0 and luz.movimentos == ()  # só gastou no mês anterior
+
+
+def test_media_aparece_com_tres_meses_completos(conn):
+    movs = [(f"2026-{m:02d}-05", "Supermercado X", -1000 * m, "Mercearia") for m in range(1, 5)]
+    _gravar(conn, movs, geracao="2026-05-02")
+    assert not er.despesa_por_categoria(conn, "2026-03").mostra_media  # 2 meses antes
+    d = er.despesa_por_categoria(conn, "2026-04")
+    assert d.mostra_media and d.meses_media == ("2026-01", "2026-02", "2026-03")
+    assert _linhas(d)["Mercearia"] == (4000, 3000, 2000, 1000)  # diferença contra o mês anterior
 
 
 def test_media_so_com_meses_completos_antes_do_mes(com_dados):
@@ -205,7 +225,7 @@ def test_media_so_com_meses_completos_antes_do_mes(com_dados):
 def test_sem_meses_completos_antes_nao_ha_media(com_dados):
     d = er.despesa_por_categoria(com_dados, "2026-10")
     assert d.meses_media == ()
-    assert _linhas(d)["Mercearia"] == (30000, 0, None, None)
+    assert _linhas(d)["Mercearia"] == (30000, 0, None, 30000)
     assert d.total.media_cent is None
 
 
@@ -213,7 +233,7 @@ def test_media_usa_no_maximo_seis_meses(conn):
     movs = [(f"2026-{m:02d}-05", "Supermercado X", -1000 * m, "Mercearia") for m in range(1, 9)]
     _gravar(conn, movs, geracao="2026-09-02")
     d = er.despesa_por_categoria(conn, "2026-08")
-    assert d.meses_media == ("2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07")[-6:]
+    assert d.meses_media == ("2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07")
     assert _linhas(d)["Mercearia"][2] == er.arredondar(Fraction(sum(range(2, 8)) * 1000, 6))
 
 
@@ -221,12 +241,23 @@ def test_soma_das_categorias_e_a_despesa_do_mes(com_dados):
     for mes in er.meses(com_dados):
         d = er.despesa_por_categoria(com_dados, mes)
         r = er.resumo_mes(com_dados, mes)
-        assert sum(c.mes_cent for g in d.grupos for c in g.categorias) == r.despesas_cent == d.total.mes_cent
+        assert sum(c.mes_cent for c in d.categorias) == r.despesas_cent == d.total.mes_cent
 
 
 def test_pendentes_e_poupanca_fora_da_despesa(com_dados):
     nomes = set(_linhas(er.despesa_por_categoria(com_dados, "2026-10")))
     assert "Corretora A" not in nomes and "Despesas a reembolsar" not in nomes
+
+
+def test_grafico_com_no_maximo_doze_meses(conn):
+    movs = [(f"{2025 + (m - 1) // 12}-{(m - 1) % 12 + 1:02d}-05", "Supermercado X", -100, "Mercearia")
+            for m in range(1, 16)]
+    _gravar(conn, movs, geracao="2026-04-02")
+    lista = er.evolucao(conn)
+    assert len(lista) == 15
+    g = er.dados_grafico(lista)
+    assert g["meses"] == [r.mes for r in lista[-12:]] and g["meses"][0] == "2025-04"
+    assert len(g["despesas_cent"]) == len(g["completo"]) == 12
 
 
 # --- ecrã -------------------------------------------------------------------------------------------------------
@@ -270,7 +301,7 @@ def test_ecra_outubro_mostra_pendentes_e_internos(cliente):
     assert "1 movimento(s) por classificar (-12,34 €)" in r.text
     assert "/extrato/revisao?mes=2026-10" in r.text
     assert "Trabalho › Despesas a reembolsar" in r.text and "-1,50 €" in r.text
-    assert "Ainda não há meses completos antes de 10-2026" in r.text
+    assert "Diferença = 10-2026 − 09-2026" in r.text
 
 
 def test_ecra_mes_parcial_avisa(cliente):
@@ -283,7 +314,10 @@ def test_ecra_mes_parcial_avisa(cliente):
 def test_ecra_diferenca_positiva_com_mais(cliente):
     _gravar_na_base()
     r = cliente.get("/extrato?mes=2026-11")
-    assert '<span class="neg">+90,00 €</span>' in r.text  # mercearia: 390 € contra a média de 300 €
+    assert "+90,00 €" in r.text  # mercearia: 390 € contra 300 € no mês anterior
+    assert '<details class="despesa-linha">' in r.text and "Supermercado X estorno" in r.text
+    assert "aparece quando houver 3 meses completos" in r.text
+    assert "Alimentação" not in r.text  # sem linhas de grupo
 
 
 @pytest.mark.parametrize("mes", ["2025-01", "abc", "2026-13", ""])

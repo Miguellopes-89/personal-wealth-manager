@@ -82,35 +82,39 @@
 
 {% set d = despesa %}
 <h2>Despesa por categoria</h2>
-{% if d.grupos %}
-<div class="tabela">
-<table class="tabela-despesa">
-  <thead><tr>
-    <th>Categoria</th><th class="num">{{ d.mes|mes }}</th><th class="num col-anterior">{{ d.anterior|mes }}</th>
-    <th class="num">Média</th><th class="num">Diferença</th>
-  </tr></thead>
-  {% macro linha(l, classe='') %}
-    <tr class="{{ classe }}">
-      <th scope="row">{{ l.nome }}</th>
-      <td class="num">{{ l.mes_cent|eur }}</td>
-      <td class="num col-anterior">{{ l.anterior_cent|eur }}</td>
-      <td class="num">{% if l.media_cent is none %}—{% else %}{{ l.media_cent|eur }}{% endif %}</td>
-      <td class="num">{% set dif = l.diferenca_cent %}{% if dif is none %}—{% else %}<span class="{{ 'neg' if dif > 0 else ('pos' if dif < 0 else '') }}">{{ '+' if dif > 0 }}{{ dif|eur }}</span>{% endif %}</td>
-    </tr>
-  {% endmacro %}
-  {% for g in d.grupos %}
-  <tbody>
-    {{ linha(g.total, 'grupo') }}
-    {% for c in g.categorias %}{{ linha(c, 'categoria') }}{% endfor %}
-  </tbody>
+{% if d.categorias %}
+{% macro valores(l) %}
+  <span class="num">{{ l.mes_cent|eur }}</span>
+  <span class="num col-anterior">{{ l.anterior_cent|eur }}</span>
+  {% if d.mostra_media %}<span class="num col-media">{{ l.media_cent|eur }}</span>{% endif %}
+  {% set dif = l.diferenca_cent %}
+  <span class="num {{ 'neg' if dif > 0 else ('pos' if dif < 0 else '') }}">{{ '+' if dif > 0 }}{{ dif|eur }}</span>
+{% endmacro %}
+<div class="lista-despesa{% if d.mostra_media %} com-media{% endif %}">
+  <div class="despesa-cab">
+    <span>Categoria</span><span class="num">{{ d.mes|mes }}</span><span class="num col-anterior">{{ d.anterior|mes }}</span>
+    {% if d.mostra_media %}<span class="num col-media">Média</span>{% endif %}<span class="num">Diferença</span>
+  </div>
+  {% for l in d.categorias %}
+  <details class="despesa-linha">
+    <summary><span class="despesa-nome">{{ l.nome }}</span>{{ valores(l) }}</summary>
+    {% if l.movimentos %}
+    <ul class="despesa-movs">
+      {% for m in l.movimentos %}
+      <li><span class="sub">{{ m.data|dia }}</span><span class="mov-desc">{{ m.descricao }}</span><span class="num">{{ m.montante_cent|eur }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="sub despesa-movs">Sem movimentos em {{ d.mes|mes }}.</p>
+    {% endif %}
+  </details>
   {% endfor %}
-  <tfoot>{{ linha(d.total, 'total') }}</tfoot>
-</table>
+  <div class="despesa-total"><span>Total</span>{{ valores(d.total) }}</div>
 </div>
-<p class="sub">{% if d.meses_media %}Média dos {{ d.meses_media|length }} mês(es) completo(s) antes de {{ d.mes|mes }}
-  ({{ d.meses_media[0]|mes }}{% if d.meses_media|length > 1 %} a {{ d.meses_media[-1]|mes }}{% endif %}){% if d.meses_media|length < 6 %}:
-  ainda não há 6 meses completos{% endif %}.{% else %}Ainda não há meses completos antes de {{ d.mes|mes }}
-  para calcular a média.{% endif %} Diferença = {{ d.mes|mes }} − média: a vermelho gastou mais do que costuma.</p>
+<p class="sub">Carregue numa categoria para ver os movimentos de {{ d.mes|mes }} que dão esse valor.
+  Diferença = {{ d.mes|mes }} − {{ d.anterior|mes }}: a vermelho gastou mais.
+  {% if d.mostra_media %}Média dos {{ d.meses_media|length }} meses completos antes de {{ d.mes|mes }}.{% else %}A média
+  aparece quando houver 3 meses completos antes do mês escolhido.{% endif %}</p>
 {% else %}
 <p class="sub">Sem despesas classificadas em {{ d.mes|mes }} nem em {{ d.anterior|mes }}.</p>
 {% endif %}

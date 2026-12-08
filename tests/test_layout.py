@@ -1,4 +1,6 @@
 """Estrutura comum dos ecrãs: barra lateral, estilo e tipo de letra locais (a aplicação é offline)."""
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -18,7 +20,8 @@ def cliente(monkeypatch, tmp_path):
 def test_todas_as_paginas_usam_a_barra_lateral_e_nada_externo(cliente, caminho):
     r = cliente.get(caminho)
     assert r.status_code == 200
-    assert '<link rel="stylesheet" href="/static/css/pwm.css">' in r.text
+    # Com a versão (data do ficheiro) no endereço, para o browser não usar um CSS antigo depois de um `git pull`.
+    assert re.search(r'<link rel="stylesheet" href="/static/css/pwm\.css\?v=\d+">', r.text)
     assert r.text.count('id="form-sair"') == 1  # um só "Guardar e sair", na barra lateral
     assert "https://" not in r.text and "http://" not in r.text
 
