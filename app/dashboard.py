@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from datetime import date
 from fractions import Fraction
 
-from app import calc, categorias, checkin, configuracao, indices, ips, planos
+from app import calc, categorias, checkin, configuracao, extrato_resumo, indices, ips, planos
 
 CATEGORIA_FUNDO = categorias.CATEGORIA_FUNDO  # código interno; no ecrã, por defeito, "Fundo de liberdade"
 CATEGORIA_CREDITO = categorias.CATEGORIA_CREDITO
@@ -156,7 +156,14 @@ class Cobertura:
     """Quantos meses de despesas o fundo de liberdade paga, no mês do painel."""
 
     saldo_cent: int
-    despesa_mensal_cent: int | None  # None = referência ainda não definida
+    despesa_mensal_cent: int | None  # a que conta: a média real com 6 meses de extrato, senão a manual; None = nenhuma
+    manual_cent: int | None = None  # a escrita à mão (fica gravada mesmo quando a média real a substitui)
+    real: extrato_resumo.ReferenciaReal | None = None  # média dos meses completos do extrato (None = sem extrato)
+
+    @property
+    def automatica(self) -> bool:
+        """A cobertura usa a média real do extrato (6 meses completos), não o valor manual."""
+        return self.real is not None and self.real.automatica
 
     @property
     def meses(self) -> float | None:
@@ -410,7 +417,10 @@ def construir_painel(conn: sqlite3.Connection, hoje: date | None = None) -> Pain
     # Fundo de liberdade: mesma regra do património (inativas contam até ao último registo, que é 0)
     cobertura = None
     if CATEGORIA_FUNDO in por_categoria:
-        cobertura = Cobertura(por_categoria[CATEGORIA_FUNDO][-1], configuracao.obter_despesa_mensal(conn))
+        manual = configuracao.obter_despesa_mensal(conn)
+        real = extrato_resumo.despesa_referencia(conn)
+        usada = real.media_cent if real is not None and real.automatica else manual
+        cobertura = Cobertura(por_categoria[CATEGORIA_FUNDO][-1], usada, manual, real)
 
     mes_atual = checkin.mes_de(hoje)
     return Painel(

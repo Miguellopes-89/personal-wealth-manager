@@ -174,9 +174,16 @@
     <div class="numero">{{ cob.saldo_cent|eur }}</div>
     <div class="sub">Define a despesa mensal de referência para ver quantos meses o fundo cobre.</div>
     {% endif %}
+    {% if cob.real %}
+    {% if cob.automatica %}
+    <div class="sub dica">Despesa de referência real: média de {{ cob.real.meses|first|mes }} a {{ cob.real.meses|last|mes }} no <a href="/extrato">extrato</a>, com as prestações inteiras. O valor manual fica guardado e volta a contar se deixar de haver 6 meses completos.</div>
+    {% else %}
+    <div class="sub dica">Média real no <a href="/extrato">extrato</a>: {{ cob.real.media_cent|eur }} por mês, ainda com {{ cob.real.n_meses }} {{ 'mês completo' if cob.real.n_meses == 1 else 'meses completos' }} (passa a contar com 6).</div>
+    {% endif %}
+    {% endif %}
   </div>
   <form method="post" action="/configuracao/despesa-mensal" class="linha-form" data-avisar-sair{% if erro_despesa %} data-por-gravar{% endif %}>
-    <label>Despesa mensal de referência (€)
+    <label>Despesa mensal de referência{% if cob.automatica %} manual{% endif %} (€)
       <input type="text" inputmode="decimal" name="despesa_mensal" value="{{ despesa_texto }}"{% if erro_despesa %} class="erro"{% endif %}>
     </label>
     <button type="submit" class="secundario">Guardar</button>

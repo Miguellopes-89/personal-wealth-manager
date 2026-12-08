@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app import db
+from app import configuracao, db
 from app import extrato_conferencia as ec
 from app.classificacao import ErroValidacao
 from app.web import backup_depois_de_mudar, templates
@@ -35,6 +35,7 @@ def _ecra(request: Request, conn, *, msg=None, erros=None, escrito=None, aviso_b
         ).fetchall(),
         "msg": msg, "erros": erros or {}, "escrito": escrito or {}, "aviso_backup": aviso_backup,
         "saltar_para": saltar_para,
+        "conta_extrato": configuracao.obter_conta_extrato(conn),
     }
     return templates.TemplateResponse(request, "extrato_rotas.html", contexto, status_code=status_code)
 
@@ -110,5 +111,26 @@ def rota_apagar(request: Request, rota_id: int):
             return _ecra(request, conn, erros={chave: {"nome": str(exc)}}, saltar_para=chave, status_code=422)
         aviso = backup_depois_de_mudar(conn)
         return _ecra(request, conn, msg="Rota apagada.", aviso_backup=aviso)
+    finally:
+        conn.close()
+
+
+@router.post("/extrato/conta", response_class=HTMLResponse)
+async def conta_gravar(request: Request):
+    """Escolhe a plataforma do check-in que é a Conta Principal (em branco = nenhuma)."""
+    texto = str((await request.form()).get("conta", ""))
+    conn = db.connect()
+    try:
+        try:
+            pid = _inteiro(texto) if texto else None
+            if texto and pid is None:
+                raise ValueError("Plataforma inexistente")
+            configuracao.definir_conta_extrato(conn, pid)
+        except ValueError as exc:
+            return _ecra(request, conn, erros={"conta": {"conta": str(exc)}}, saltar_para="conta", status_code=422)
+        aviso = backup_depois_de_mudar(conn)
+        msg = ("Conta Principal escolhida: o saldo aparece na conferência em Extrato." if pid is not None
+               else "Conta Principal sem plataforma: o saldo deixa de se comparar.")
+        return _ecra(request, conn, msg=msg, aviso_backup=aviso, saltar_para="conta")
     finally:
         conn.close()

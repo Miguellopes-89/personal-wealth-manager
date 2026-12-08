@@ -69,7 +69,7 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 - `app/planos.py` — Desafio das 52 semanas e sugestões de aporte.
 - `app/plataformas.py` — gestão de plataformas (criar, editar, desativar, apagar).
 - `app/dashboard.py` — painel (património líquido, evolução, alocação, cobertura do fundo de liberdade, comparação com índices).
-- `app/configuracao.py` — valores editáveis guardados na base (despesa mensal de referência).
+- `app/configuracao.py` — valores editáveis guardados na base (despesa mensal de referência manual, plataforma da Conta Principal).
 - `app/indices.py` — índices de referência e os seus valores mensais (a comparação está em `dashboard.py`).
 - `app/aforro.py` — Certificados de Aforro: subscrições e simulação do valor no vencimento (cenários de taxa).
 - `app/ips.py` — IPS mínimo (textos e alvos por classe), composição de cada plataforma por classe de ativo e alocação (v9).
@@ -81,9 +81,11 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
   nada); ecrãs `/extrato/categorias`, `/extrato/regras` e `/extrato/revisao` em `app/rotas_classificacao.py`.
 - `app/extrato_resumo.py` — extrato, fase 4 (só leitura): meses completos, resumo do mês e taxa de poupança,
   despesa por categoria (mês anterior e média de até 6 meses completos) e evolução; ecrã em `/extrato?mes=AAAA-MM`.
-  Fase 5: prestações dos créditos separadas em juros (despesa) e capital (poupança) com o check-in de M+1 (`creditos`).
+  Fase 5: prestações dos créditos separadas em juros (despesa) e capital (poupança) com o check-in de M+1 (`creditos`);
+  despesa de referência real (`despesa_referencia`, 6 meses completos com a prestação inteira), usada pela cobertura do painel.
 - `app/extrato_conferencia.py` — extrato, fase 5: rotas (conta intermédia e plataformas de destino) e conferência do mês M
-  com os aportes do check-in de M+1 (só lê); ecrã `/extrato/rotas` em `app/rotas_conferencia.py`, conferência em `/extrato`.
+  com os aportes do check-in de M+1 (só lê) e saldo da Conta Principal (`saldo_conta`; a plataforma está em
+  `configuracao.obter_conta_extrato`); ecrã `/extrato/rotas` em `app/rotas_conferencia.py`, conferência em `/extrato`.
 - `app/web.py` — templates, filtros e cópia depois de gravar, partilhados por `main.py` e pelos ecrãs em `app/rotas_*.py`
   (ecrãs novos vão para um `rotas_<ecrã>.py` com `APIRouter`, para o `main.py` não crescer mais).
 - `app/backup.py` / `app/restauro.py` — cópias CSV com data e hora, e restauro.

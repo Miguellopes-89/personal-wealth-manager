@@ -66,7 +66,7 @@ def _ecra_painel(request: Request, conn, *, despesa_texto=None, erro_despesa=Non
     """Painel. `despesa_texto`: o que foi escrito no campo da despesa (para não o perder num erro)."""
     painel = dashboard.construir_painel(conn)
     if despesa_texto is None:
-        atual = painel.cobertura.despesa_mensal_cent if painel and painel.cobertura else None
+        atual = configuracao.obter_despesa_mensal(conn)
         despesa_texto = checkin.cent_para_texto(atual) if atual is not None else ""
     contexto = {
         "painel": painel,

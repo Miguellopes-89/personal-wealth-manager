@@ -340,3 +340,6 @@ form.regra .fim { flex-wrap: wrap; }
 .destinos-rota legend { font-size: .9rem; color: var(--secundario); padding: 0; margin-bottom: .25rem; }
 .destinos-rota .msg-erro { flex-basis: 100%; }
 form.rota { margin-bottom: 1rem; scroll-margin-top: 16px; }
+/* Fase 5: valores sem partir o € para a linha de baixo; o saldo da Conta Principal é uma subsecção da conferência */
+.tabela-conferencia td.num, .tabela-creditos td.num { white-space: nowrap; }
+h3#saldo-conta { margin: 1.25rem 0 .5rem; font-size: 1rem; }

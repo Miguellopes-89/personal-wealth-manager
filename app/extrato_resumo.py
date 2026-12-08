@@ -302,6 +302,39 @@ def mes_por_defeito(conn: sqlite3.Connection) -> str | None:
     return lista[-1] if lista else None
 
 
+# --- Despesa de referência (fundo de liberdade, secção 9) ---------------------------------------------------------
+
+@dataclass(frozen=True)
+class ReferenciaReal:
+    """Média da saída de dinheiro para despesas nos últimos meses completos (até 6).
+
+    Cada mês conta `despesas + capital amortizado`, isto é, as despesas **com a prestação inteira** dos créditos (é o
+    que sai da conta todos os meses), sem os internos nem os pendentes.
+    """
+
+    media_cent: int
+    meses: tuple[str, ...]  # do mais antigo para o mais recente
+    valores_cent: tuple[int, ...]  # um por mês, pela mesma ordem
+
+    @property
+    def n_meses(self) -> int:
+        return len(self.meses)
+
+    @property
+    def automatica(self) -> bool:
+        """Com 6 meses completos (e média positiva) substitui o valor escrito à mão; com menos só se mostra ao lado."""
+        return self.n_meses >= MESES_MEDIA and self.media_cent > 0
+
+
+def despesa_referencia(conn: sqlite3.Connection) -> ReferenciaReal | None:
+    """Média dos últimos 6 meses completos (ou dos que houver); None sem nenhum mês completo."""
+    completos = [r for r in evolucao(conn) if r.completo][-MESES_MEDIA:]
+    if not completos:
+        return None
+    valores = tuple(r.despesas_cent + r.capital_cent for r in completos)
+    return ReferenciaReal(arredondar(Fraction(sum(valores), len(valores))), tuple(r.mes for r in completos), valores)
+
+
 # --- Despesa por categoria ----------------------------------------------------------------------------------------
 
 @dataclass(frozen=True)

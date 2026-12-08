@@ -21,6 +21,65 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 08/12/2026 (continuação) — extrato-fase-5-saldo-e-despesa-de-referencia-pwm
+Esquema **v10** (sem mudança) · 907 testes (888 + 19), corridos pelo Claude num venv à parte (Windows)
+
+**Objetivo:** mais duas partes da fase 5 de `docs/especificacao-extratos.md` (secção 9): o saldo da Conta Principal
+vs check-in e a despesa de referência automática. **Sem migração**: a plataforma da Conta Principal guarda-se na tabela
+`configuracao` (chave nova `extrato_conta_id`; a tabela não tem CHECK na chave e já entra nas cópias e no restauro,
+que preserva os ids das plataformas).
+
+**Conta Principal (`app/configuracao.py`):** `obter_conta_extrato` / `definir_conta_extrato`. Recusa plataforma
+inexistente ou de Créditos. Se a plataforma for apagada, conta como não escolhida (o JOIN não a encontra). Escolhe-se no
+ecrã `/extrato/rotas`, secção "Conta Principal no check-in" (`POST /extrato/conta`, com cópia de segurança).
+
+**Saldo (`app/extrato_conferencia.py`):** `saldo_conta(conn, mes)` → `SaldoConta`. Usa o registo **M+1** da conta e
+compara o saldo lido com o saldo corrido do extrato no **fim do dia anterior à data da leitura**
+(`saldo_no_fim_do_dia`: o último dia com movimentos até lá). Dentro de um dia, o último movimento é o que deixa um saldo
+de que nenhum outro desse dia parte. A ordem do ficheiro não fica gravada e os ids não chegam: uma importação
+sobreposta pode gravar movimentos antigos depois. Não compara (diz porquê) sem registo, sem data da leitura, ou quando
+nenhum extrato carregado foi gerado no dia da leitura ou depois (podiam faltar movimentos). Diferença = extrato −
+check-in, é só aviso. Faz parte da `Conferencia` (`saldo`) e aparece em `/extrato` por baixo da conferência. A conta
+deixa de aparecer nos "aportes sem ligação ao extrato".
+
+**Despesa de referência (`app/extrato_resumo.py`):** `despesa_referencia(conn)` → `ReferenciaReal` com a média dos
+últimos **6 meses completos** (ou dos que houver) de `despesas + capital amortizado`, isto é, com a **prestação
+inteira** (decisão do dono, secção 2 da especificação). Arredondamento com `arredondar` (metades para longe do zero).
+`automatica` só com 6 meses e média > 0.
+
+**Painel (`app/dashboard.py`):** `Cobertura` ganha `manual_cent`, `real` e `automatica`. `despesa_mensal_cent` passa a
+ser a que conta: a média real com 6 meses, senão a manual. O valor manual fica gravado e o formulário do painel edita
+sempre o manual (`main.py` lê-o de `configuracao`, já não da cobertura). O cartão diz de onde vem a despesa: "Despesa de
+referência real: média de MM-AAAA a MM-AAAA" ou "Média real no extrato: X por mês, ainda com N meses completos".
+
+**CSS:** valores das tabelas de créditos e da conferência sem partir o "€" (`white-space: nowrap`). Já partia na
+conferência da sessão anterior, numa janela estreita.
+
+**Testes:** `tests/test_extrato_saldo_referencia.py` (19): configuração da conta (escolher, apagar, recusas,
+plataforma apagada); saldo a bater, dia anterior à leitura, dia sem movimentos, dois movimentos no mesmo dia gravados ao
+contrário, sem registo, sem data, extrato curto; a conta fora dos aportes sem ligação; nunca altera o check-in;
+referência sem meses completos, com 6 (prestação inteira e mês parcial de fora), com 5, só os últimos 6 com
+arredondamento; painel com 6, com 5 e sem extrato; ecrãs.
+
+**Verificado:** 907 testes. No browser, com uma base fictícia temporária: escolher a conta em `/extrato/rotas`; em
+`/extrato?mes=2026-10`, extrato 1.770,00 € vs check-in 1.760,00 €, diferença +10,00 € (calculado à mão); painel com
+"Média real no extrato: 875,00 € por mês, ainda com 2 meses completos" ((900 + 850) ÷ 2, prestação inteira). Sem scroll
+horizontal a 420 px em `/extrato`, `/extrato/rotas` e no painel, e sem erros de JavaScript.
+
+**Por confirmar:** `pytest -q` no Windows do dono. Com a base real: escolher a Conta Principal e ver se o saldo de
+10-2026 e 11-2026 bate. A regra "mês completo" da fase 4 só olha para o fim do mês: um primeiro extrato que comece a
+meio de um mês conta esse mês como completo. Com o histórico a começar a 1 de outubro não afeta a referência, mas está
+por confirmar com os dados reais.
+
+**Fica para depois:** cartão "Último mês completo" no painel (resto da fase 5) e a fase 6.
+
+**Ficheiros:** novo `tests/test_extrato_saldo_referencia.py`; alterados `app/configuracao.py`,
+`app/extrato_conferencia.py`, `app/extrato_resumo.py`, `app/dashboard.py`, `app/main.py`, `app/rotas_conferencia.py`,
+`app/templates/extrato.html`, `app/templates/extrato_rotas.html`, `app/templates/dashboard.html`,
+`app/static/css/pwm.css`, `CLAUDE.md`, `docs/especificacao-extratos.md`, este registo.
+
+---
+
 ## Sessão 08/12/2026 — extrato-fase-5-creditos-e-conferencia-pwm
 Esquema **v10** (sem mudança) · 888 testes (864 + 24), corridos pelo Claude num venv à parte (Windows, Python 3.14.6)
 

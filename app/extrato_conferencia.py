@@ -15,13 +15,19 @@ soma dos aportes das plataformas de destino. Uma plataforma só pode ser destino
   dos aportes dos destinos;
 - aportes do check-in de plataformas sem nenhuma ligação ao extrato aparecem à parte (não há com que comparar).
 **Nunca altera o check-in**: só mostra as diferenças.
+
+**Saldo da Conta Principal** (secção 9): o registo M+1 da plataforma escolhida como Conta Principal (configuração
+`extrato_conta_id`) tem o saldo lido na data da leitura; compara-se com o saldo corrido do extrato no **fim do dia
+anterior** à leitura. Só se compara quando um extrato carregado foi gerado nesse dia ou depois (senão podem faltar
+movimentos). Uma diferença é aviso, nunca bloqueia: é a melhor verificação de que o extrato está completo.
 """
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from datetime import timedelta
 
-from app import calc
+from app import calc, checkin, configuracao
 from app.classificacao import LIMITE_NOME, ErroValidacao
 from app.extrato import normalizar
 from app.extrato_resumo import mes_seguinte
@@ -144,12 +150,91 @@ class LinhaConferencia:
 
 
 @dataclass(frozen=True)
+class SaldoConta:
+    """Saldo da Conta Principal: check-in de M+1 vs saldo corrido do extrato no fim do dia anterior à leitura."""
+
+    plataforma: str | None  # None = ainda não se escolheu a plataforma da Conta Principal
+    data_leitura: str | None = None  # AAAA-MM-DD, do registo M+1
+    dia: str | None = None  # AAAA-MM-DD: o dia anterior à leitura (o saldo do extrato é o do fim desse dia)
+    checkin_cent: int | None = None
+    extrato_cent: int | None = None
+    motivo: str | None = None  # porque não se compara (falta o registo, a data, ou o extrato não chega lá)
+
+    @property
+    def leitura_texto(self) -> str:
+        return _ddmmaaaa(self.data_leitura) if self.data_leitura else ""
+
+    @property
+    def dia_texto(self) -> str:
+        return _ddmmaaaa(self.dia) if self.dia else ""
+
+    @property
+    def diferenca_cent(self) -> int | None:
+        """Extrato − check-in (positivo = o extrato tem mais do que o check-in leu)."""
+        if self.checkin_cent is None or self.extrato_cent is None:
+            return None
+        return self.extrato_cent - self.checkin_cent
+
+
+def saldo_no_fim_do_dia(conn: sqlite3.Connection, dia: str) -> int | None:
+    """Saldo corrido do extrato no fim do dia (AAAA-MM-DD), pelo último dia com movimentos até lá; None sem nenhum.
+
+    Dentro de um dia, o último movimento é o que deixa um saldo de que nenhum outro desse dia parte (a ordem do
+    ficheiro não fica gravada); se isso não decidir (movimentos de 0 €), fica o último gravado.
+    """
+    ultimo = conn.execute(
+        "SELECT MAX(data_operacao) FROM extrato_movimentos WHERE data_operacao <= ?", (dia,)).fetchone()[0]
+    if ultimo is None:
+        return None
+    linhas = conn.execute(
+        "SELECT saldo_cent, montante_cent FROM extrato_movimentos WHERE data_operacao = ? ORDER BY id",
+        (ultimo,)).fetchall()
+    partidas = {r["saldo_cent"] - r["montante_cent"] for r in linhas}
+    finais = [r["saldo_cent"] for r in linhas if r["saldo_cent"] not in partidas]
+    return finais[0] if len(finais) == 1 else linhas[-1]["saldo_cent"]
+
+
+def saldo_conta(conn: sqlite3.Connection, mes: str) -> SaldoConta:
+    """Saldo da Conta Principal para o mês M do extrato (registo M+1)."""
+    seguinte = mes_seguinte(mes)
+    pid = configuracao.obter_conta_extrato(conn)
+    if pid is None:
+        return SaldoConta(None)
+    nome = conn.execute("SELECT nome FROM plataformas WHERE id = ?", (pid,)).fetchone()["nome"]
+    registo = conn.execute(
+        "SELECT saldo_cent, data_leitura FROM registos_mensais WHERE plataforma_id = ? AND mes = ?",
+        (pid, seguinte)).fetchone()
+    if registo is None:
+        return SaldoConta(nome, motivo=f"ainda sem o check-in de {calc.formatar_mes(seguinte)}")
+    leitura = checkin.ler_data(registo["data_leitura"])
+    if leitura is None:
+        return SaldoConta(nome, checkin_cent=registo["saldo_cent"],
+                          motivo=f"o check-in de {calc.formatar_mes(seguinte)} não tem a data da leitura")
+    dia = (leitura - timedelta(days=1)).isoformat()
+    base = SaldoConta(nome, leitura.isoformat(), dia, registo["saldo_cent"])
+    geracao = conn.execute("SELECT MAX(data_geracao) FROM extrato_importacoes").fetchone()[0]
+    if geracao is None or geracao < leitura.isoformat():
+        return replace(base, motivo=(
+            f"o extrato carregado não chega ao fim de {_ddmmaaaa(dia)}: carregue um extrato gerado a "
+            f"{_ddmmaaaa(leitura.isoformat())} ou depois"))
+    extrato = saldo_no_fim_do_dia(conn, dia)
+    if extrato is None:
+        return replace(base, motivo=f"o extrato não tem movimentos até {_ddmmaaaa(dia)}")
+    return replace(base, extrato_cent=extrato)
+
+
+def _ddmmaaaa(iso: str) -> str:
+    return f"{iso[8:10]}-{iso[5:7]}-{iso[:4]}"
+
+
+@dataclass(frozen=True)
 class Conferencia:
     mes: str
     mes_checkin: str  # M+1
     ha_checkin: bool  # há algum registo no check-in de M+1
     linhas: tuple[LinhaConferencia, ...]
     sem_ligacao: tuple[tuple[str, int], ...]  # (plataforma, aporte) no check-in sem ligação ao extrato
+    saldo: SaldoConta = field(default_factory=lambda: SaldoConta(None))
 
     @property
     def diferencas(self) -> int:
@@ -166,6 +251,7 @@ def conferencia(conn: sqlite3.Connection, mes: str) -> Conferencia:
     aportes = {r["plataforma_id"]: r["aporte_cent"] for r in conn.execute(
         "SELECT plataforma_id, aporte_cent FROM registos_mensais WHERE mes = ?", (seguinte,))}
 
+    conta = configuracao.obter_conta_extrato(conn)  # a Conta Principal não é destino: o seu aporte não se confere
     lista_rotas = rotas(conn)
     rota_de = {pid: r.id for r in lista_rotas for pid in r.destino_ids}
     ligadas = {r[0] for r in conn.execute(
@@ -216,6 +302,6 @@ def conferencia(conn: sqlite3.Connection, mes: str) -> Conferencia:
         (plataformas[pid]["nome"], aporte)
         for pid, aporte in sorted(aportes.items(), key=lambda x: (plataformas[x[0]]["ordem"],
                                                                   plataformas[x[0]]["nome"].lower()))
-        if aporte and pid not in ligadas and pid not in rota_de
+        if aporte and pid not in ligadas and pid not in rota_de and pid != conta
     )
-    return Conferencia(mes, seguinte, bool(aportes), tuple(linhas), sem_ligacao)
+    return Conferencia(mes, seguinte, bool(aportes), tuple(linhas), sem_ligacao, saldo_conta(conn, mes))
