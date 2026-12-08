@@ -12,6 +12,10 @@ Duas funções, de propósito separadas:
 - `ler_xls(conteudo)` é fina: abre os bytes com `xlrd` e devolve as linhas como listas de valores;
 - `interpretar(linhas)` faz tudo o resto e testa-se com listas escritas à mão.
 
+Fase 2: `pre_visualizar` (novos vs já gravados, avisos de buraco) e `gravar` (tudo-ou-nada, sem duplicados pela
+chave natural com o saldo corrido). Entre a pré-visualização e o "Gravar" o ficheiro não fica em disco nem na
+memória do servidor: os movimentos já lidos viajam na página (`para_json`) e voltam a ser validados (`de_json`).
+
 Dinheiro em cêntimos inteiros. O montante chega do Excel em float; converte-se pela representação decimal mais
 curta (`repr`), que é exatamente o número que o banco escreveu, e nunca se somam floats.
 
@@ -21,10 +25,12 @@ ficheiro, a leitura está errada e o ficheiro inteiro é recusado.
 from __future__ import annotations
 
 import io
+import json
 import re
+import sqlite3
 import unicodedata
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
 
 NOME_FOLHA = "Saldos e movimentos"
@@ -227,6 +233,11 @@ def interpretar(linhas: list[list]) -> Extrato:
 
     # O banco lista do mais recente para o mais antigo: invertendo, fica cronológico.
     movimentos = tuple(reversed(no_ficheiro))
+    _validar_saldo_corrido(movimentos)
+    return Extrato(data_geracao=_data_geracao(linhas[:1]), movimentos=movimentos)
+
+
+def _validar_saldo_corrido(movimentos: tuple[Movimento, ...]) -> None:
     for anterior, atual in zip(movimentos, movimentos[1:]):
         if anterior.saldo_cent + atual.montante_cent != atual.saldo_cent:
             raise ErroExtrato(
@@ -234,9 +245,202 @@ def interpretar(linhas: list[list]) -> Extrato:
                 f'("{atual.descricao}"): o ficheiro pode ter sido lido mal. Nada foi gravado.'
             )
 
-    return Extrato(data_geracao=_data_geracao(linhas[:1]), movimentos=movimentos)
-
 
 def _dd_mm_aaaa(iso: str) -> str:
     ano, mes, dia = iso.split("-")
     return f"{dia}-{mes}-{ano}"
+
+
+# --- Fase 2: importação -----------------------------------------------------------------------------------------
+
+TAMANHO_MAXIMO = 2 * 1024 * 1024  # um extrato mensal tem dezenas de KB; 2 MB chega para anos
+
+
+def para_json(extrato: Extrato) -> str:
+    """Os movimentos já lidos, para a página de pré-visualização (sem o titular: nunca chegou ao `Extrato`)."""
+    return json.dumps(
+        {
+            "data_geracao": extrato.data_geracao,
+            "movimentos": [
+                [m.data_operacao, m.data_valor, m.descricao, m.montante_cent, m.saldo_cent] for m in extrato.movimentos
+            ],
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
+def _iso_valida(texto) -> bool:
+    if not isinstance(texto, str):
+        return False
+    try:
+        return date.fromisoformat(texto).isoformat() == texto
+    except ValueError:
+        return False
+
+
+def de_json(texto: str) -> Extrato:
+    """O inverso de `para_json`, com as mesmas validações da leitura (datas, cêntimos inteiros, saldo corrido).
+
+    O texto veio do browser: não se confia nele. Qualquer coisa fora do formato recusa tudo.
+    """
+    erro = ErroExtrato("Os dados da pré-visualização não são válidos. Carregue o ficheiro outra vez.")
+    try:
+        dados = json.loads(texto)
+    except (TypeError, ValueError):
+        raise erro from None
+    if not isinstance(dados, dict) or not isinstance(dados.get("movimentos"), list) or not dados["movimentos"]:
+        raise erro
+    geracao = dados.get("data_geracao")
+    if geracao is not None and not _iso_valida(geracao):
+        raise erro
+    movimentos = []
+    for item in dados["movimentos"]:
+        if not isinstance(item, list) or len(item) != 5:
+            raise erro
+        d_op, d_val, desc, mont, saldo = item
+        inteiros = all(isinstance(x, int) and not isinstance(x, bool) for x in (mont, saldo))
+        if not (_iso_valida(d_op) and _iso_valida(d_val) and isinstance(desc, str) and inteiros):
+            raise erro
+        movimentos.append(Movimento(d_op, d_val, desc, mont, saldo))
+    movimentos = tuple(movimentos)
+    _validar_saldo_corrido(movimentos)
+    return Extrato(data_geracao=geracao, movimentos=movimentos)
+
+
+def _chave(m: Movimento) -> tuple:
+    """Chave natural de um movimento (a mesma do UNIQUE da tabela e a ordem das colunas de `_gravados_entre`)."""
+    return (m.data_operacao, m.data_valor, m.descricao, m.montante_cent, m.saldo_cent)
+
+
+@dataclass(frozen=True)
+class PreVisualizacao:
+    data_geracao: str | None
+    data_min: str
+    data_max: str
+    linhas: int
+    novas: int
+    saldo_inicial_cent: int
+    saldo_final_cent: int
+    por_mes: tuple[tuple[str, int, int], ...]  # (AAAA-MM, linhas no ficheiro, novas)
+    avisos: tuple[str, ...]
+
+    @property
+    def existentes(self) -> int:
+        return self.linhas - self.novas
+
+
+def _gravados_entre(conn: sqlite3.Connection, de: str, ate: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT data_operacao, data_valor, descricao, montante_cent, saldo_cent FROM extrato_movimentos "
+        "WHERE data_operacao BETWEEN ? AND ?",
+        (de, ate),
+    ).fetchall()
+
+
+def _avisos(conn: sqlite3.Connection, extrato: Extrato, gravados: set[tuple]) -> list[str]:
+    """Avisos que não impedem gravar: buracos entre extratos, gravados que faltam no ficheiro, data de geração."""
+    avisos: list[str] = []
+    chaves = {_chave(m) for m in extrato.movimentos}
+    primeiro, ultimo = extrato.movimentos[0], extrato.movimentos[-1]
+
+    # Antes do ficheiro: o saldo antes do 1.º movimento tem de ser o saldo de um movimento do último dia gravado
+    # anterior. Se o 1.º movimento já estiver gravado, os extratos sobrepõem-se e ligam-se por aí.
+    if _chave(primeiro) not in gravados:
+        dia = conn.execute(
+            "SELECT MAX(data_operacao) FROM extrato_movimentos WHERE data_operacao <= ?", (extrato.data_min,)
+        ).fetchone()[0]
+        if dia is not None:
+            saldos = {r["saldo_cent"] for r in _gravados_entre(conn, dia, dia) if tuple(r) not in chaves}
+            if saldos and extrato.saldo_inicial_cent not in saldos:
+                avisos.append(
+                    f"Parece faltar um extrato entre {_dd_mm_aaaa(dia)} e {_dd_mm_aaaa(extrato.data_min)}: o saldo "
+                    "antes do primeiro movimento do ficheiro não é o saldo do último movimento já gravado."
+                )
+    # Depois do ficheiro: o 1.º movimento gravado a seguir tem de partir do saldo final do ficheiro.
+    if _chave(ultimo) not in gravados:
+        dia = conn.execute(
+            "SELECT MIN(data_operacao) FROM extrato_movimentos WHERE data_operacao >= ?", (extrato.data_max,)
+        ).fetchone()[0]
+        if dia is not None:
+            antes = {r["saldo_cent"] - r["montante_cent"] for r in _gravados_entre(conn, dia, dia)
+                     if tuple(r) not in chaves}
+            if antes and extrato.saldo_final_cent not in antes:
+                avisos.append(
+                    f"Parece faltar um extrato entre {_dd_mm_aaaa(extrato.data_max)} e {_dd_mm_aaaa(dia)}: o saldo "
+                    "final do ficheiro não liga ao primeiro movimento já gravado a seguir."
+                )
+
+    em_falta = [r for r in _gravados_entre(conn, extrato.data_min, extrato.data_max) if tuple(r) not in chaves]
+    if em_falta:
+        avisos.append(
+            f"Há {len(em_falta)} movimento(s) já gravado(s) entre {_dd_mm_aaaa(extrato.data_min)} e "
+            f"{_dd_mm_aaaa(extrato.data_max)} que não estão neste ficheiro. Confirme que é o extrato da Conta "
+            "Principal e que cobre o período todo."
+        )
+    if extrato.data_geracao is None:
+        avisos.append(
+            "Não foi possível ler a data de geração na primeira linha do ficheiro: os meses deste extrato não "
+            "contam como completos até se carregar outro com data."
+        )
+    return avisos
+
+
+def pre_visualizar(conn: sqlite3.Connection, extrato: Extrato) -> PreVisualizacao:
+    """O que `gravar` faria, sem gravar nada."""
+    gravados = {tuple(r) for r in _gravados_entre(conn, extrato.data_min, extrato.data_max)}
+    vistos: set[tuple] = set()
+    meses: dict[str, list[int]] = {}
+    novas = 0
+    for m in extrato.movimentos:
+        chave = _chave(m)
+        nova = chave not in gravados and chave not in vistos
+        vistos.add(chave)
+        contagem = meses.setdefault(m.mes, [0, 0])
+        contagem[0] += 1
+        contagem[1] += nova
+        novas += nova
+    return PreVisualizacao(
+        data_geracao=extrato.data_geracao,
+        data_min=extrato.data_min,
+        data_max=extrato.data_max,
+        linhas=len(extrato.movimentos),
+        novas=novas,
+        saldo_inicial_cent=extrato.saldo_inicial_cent,
+        saldo_final_cent=extrato.saldo_final_cent,
+        por_mes=tuple((mes, n, nv) for mes, (n, nv) in sorted(meses.items())),
+        avisos=tuple(_avisos(conn, extrato, gravados)),
+    )
+
+
+def gravar(conn: sqlite3.Connection, extrato: Extrato, agora: datetime | None = None) -> tuple[int, int]:
+    """Grava a importação e os movimentos novos numa só transação. Devolve (id da importação, linhas novas).
+
+    A importação fica registada mesmo sem linhas novas: a data de geração é o que torna um mês completo.
+    Movimentos já gravados (mesma chave natural) ficam como estavam, com a categoria que já tinham.
+    """
+    agora = (agora or datetime.now()).replace(microsecond=0)
+    with conn:
+        importacao_id = conn.execute(
+            "INSERT INTO extrato_importacoes (data_geracao, data_min, data_max, linhas_lidas, linhas_novas, "
+            "importado_em) VALUES (?, ?, ?, ?, 0, ?)",
+            (extrato.data_geracao, extrato.data_min, extrato.data_max, len(extrato.movimentos),
+             agora.isoformat(sep=" ")),
+        ).lastrowid
+        antes = conn.total_changes
+        conn.executemany(
+            "INSERT OR IGNORE INTO extrato_movimentos (importacao_id, data_operacao, data_valor, descricao, "
+            "montante_cent, saldo_cent) VALUES (?, ?, ?, ?, ?, ?)",
+            [(importacao_id, *_chave(m)) for m in extrato.movimentos],
+        )
+        novas = conn.total_changes - antes
+        conn.execute("UPDATE extrato_importacoes SET linhas_novas = ? WHERE id = ?", (novas, importacao_id))
+    return importacao_id, novas
+
+
+def importacoes(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Ficheiros carregados, o mais recente primeiro."""
+    return conn.execute(
+        "SELECT id, data_geracao, data_min, data_max, linhas_lidas, linhas_novas, importado_em "
+        "FROM extrato_importacoes ORDER BY importado_em DESC, id DESC"
+    ).fetchall()

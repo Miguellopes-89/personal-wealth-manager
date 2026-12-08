@@ -25,6 +25,7 @@ def _pct(valor: float, unidade: str = " %") -> str:
 templates.env.filters["pct"] = _pct
 templates.env.filters["pp"] = lambda v: _pct(v, " p.p.")
 templates.env.filters["data"] = lambda d: d.strftime("%d/%m/%Y")
+templates.env.filters["dia"] = lambda iso: f"{iso[8:10]}/{iso[5:7]}/{iso[:4]}"  # '2026-10-31' -> '31/10/2026'
 templates.env.filters["inteiro"] = lambda n: f"{n:,}".replace(",", ".")
 templates.env.filters["vu"] = aforro.vu_para_texto
 templates.env.filters["taxa"] = aforro.taxa_para_texto

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block titulo %}Extrato{% endblock %}
+{% block conteudo %}
+<div class="cabecalho"><h1>Extrato da Conta Principal</h1></div>
+
+{% if erro %}<div class="banner erro">{{ erro }}</div>{% endif %}
+{% if aviso_backup %}<div class="banner erro">{{ aviso_backup }}</div>{% endif %}
+{% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
+
+{% if previa %}
+{% set p = previa %}
+<h2>Pré-visualização</h2>
+<section class="caixa" aria-label="Pré-visualização do ficheiro">
+  <div class="resumo-fiscal">
+    <div><span class="sub">Período</span><strong>{{ p.data_min|dia }} a {{ p.data_max|dia }}</strong></div>
+    <div><span class="sub">Movimentos no ficheiro</span><strong>{{ p.linhas }}</strong></div>
+    <div><span class="sub">Novos</span><strong>{{ p.novas }}</strong></div>
+    <div><span class="sub">Já gravados</span><strong>{{ p.existentes }}</strong></div>
+    <div><span class="sub">Saldo antes do primeiro</span><strong>{{ p.saldo_inicial_cent|eur }}</strong></div>
+    <div><span class="sub">Saldo final</span><strong>{{ p.saldo_final_cent|eur }}</strong></div>
+  </div>
+  <p class="sub">Saldo corrido verificado em todos os movimentos.
+    Gerado a {% if p.data_geracao %}{{ p.data_geracao|dia }}{% else %}(data não lida){% endif %}.</p>
+  {% for a in p.avisos %}<div class="banner">{{ a }}</div>{% endfor %}
+  <div class="tabela">
+  <table>
+    <thead><tr><th>Mês</th><th class="num">Movimentos</th><th class="num">Novos</th></tr></thead>
+    <tbody>
+    {% for mes, n, novas in p.por_mes %}
+      <tr><td>{{ mes|mes }}</td><td class="num">{{ n }}</td><td class="num">{{ novas }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <form class="formulario" method="post" action="/extrato/gravar" data-avisar-sair data-por-gravar>
+    <input type="hidden" name="dados" value="{{ dados_json }}">
+    <div class="fim">
+      <button type="submit">Gravar{% if p.novas %} {{ p.novas }} movimento(s){% endif %}</button>
+      <a href="/extrato">Cancelar</a>
+    </div>
+    <p class="sub">Grava tudo ou nada. Os movimentos já gravados ficam como estão.</p>
+  </form>
+</section>
+{% endif %}
+
+<h2>Carregar extrato</h2>
+<form class="caixa formulario" method="post" action="/extrato/carregar" enctype="multipart/form-data">
+  <label class="campo">Ficheiro Excel (.xls) do homebanking
+    <input type="file" name="ficheiro" accept=".xls" required>
+    <span class="sub">Lido em memória: a app não guarda cópia do ficheiro. Máximo {{ tamanho_maximo_mb }} MB.
+      Carregar o mesmo extrato, ou extratos que se sobrepõem, não duplica movimentos.</span>
+  </label>
+  <div class="fim"><button type="submit">Carregar</button></div>
+</form>
+
+<h2>Extratos carregados</h2>
+<div class="tabela">
+<table>
+  <thead><tr><th>Gerado a</th><th>Período</th><th class="num">Movimentos</th><th class="num">Novos</th></tr></thead>
+  <tbody>
+  {% for i in importacoes %}
+    <tr>
+      <td>{% if i.data_geracao %}{{ i.data_geracao|dia }}{% else %}<span class="sub">data não lida</span>{% endif %}
+        <div class="sub">carregado a {{ i.importado_em[:10]|dia }}</div></td>
+      <td>{{ i.data_min|dia }} a {{ i.data_max|dia }}</td>
+      <td class="num">{{ i.linhas_lidas }}</td>
+      <td class="num">{{ i.linhas_novas }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="sub">Ainda não foi carregado nenhum extrato.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

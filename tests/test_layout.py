@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
-PAGINAS = ["/", "/checkin", "/plataformas", "/ips", "/fiscal"]
+PAGINAS = ["/", "/checkin", "/plataformas", "/ips", "/fiscal", "/extrato"]
 
 
 @pytest.fixture

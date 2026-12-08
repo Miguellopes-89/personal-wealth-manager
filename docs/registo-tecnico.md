@@ -4,7 +4,7 @@ Histórico das alterações relevantes ao código, uma entrada por commit (ou po
 Serve para quem lê o repositório sem ter estado na sessão perceber o que mudou e porquê.
 O que não foi verificado está marcado como "por confirmar".
 
-Versão atual do esquema da base: **9** (`SCHEMA_VERSION` em `app/db.py`).
+Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 | Versão | Mudança | Migração |
 |---|---|---|
@@ -17,6 +17,68 @@ Versão atual do esquema da base: **9** (`SCHEMA_VERSION` em `app/db.py`).
 | 7 | Tabela `subscricoes_aforro (id, plataforma_id REFERENCES plataformas, serie, data_subscricao, unidades > 0, valor_unitario >= 100000 em centésimas de milésima, data_valor >= data_subscricao)`; chaves `aforro_e_taxa_base` e `aforro_e_taxa_base_data` em `configuracao` | `CREATE TABLE IF NOT EXISTS` no arranque |
 | 8 | Categorias `credito` ("Créditos") e `imovel` ("Casa"), protegidas (não se apagam); sem tabelas novas | `garantir_categorias_v8` em `init_db` se a versão era < 8 (nome repetido ganha " (v8)"); o restauro chama-a depois de carregar `categorias.csv` |
 | 9 | Tabelas `classes_plataforma (plataforma_id, classe, peso)`, `ips_alvos (classe, alvo, margem)`, `ips_textos (chave, texto)` e `fiscal_plataforma (plataforma_id, custo_cent, data_custo, taxa)`; pesos, alvos e taxas em centésimas de ponto (45 % = 4500) | `CREATE TABLE IF NOT EXISTS` no arranque; tabelas vazias; cópias anteriores restauram-se sem os quatro CSV |
+| 10 | Extrato da Conta Principal: `extrato_importacoes`, `extrato_movimentos` (`UNIQUE` na chave natural com o saldo corrido), `extrato_grupos` (tipo fixo `receita`/`despesa`/`poupanca`/`interno`), `extrato_categorias`, `extrato_rotas`, `extrato_rota_destinos`, `extrato_regras`; grupos e categorias iniciais com nomes genéricos | `CREATE TABLE IF NOT EXISTS` no arranque; `garantir_categorias_extrato` em `init_db` se a versão era < 10 (só se não houver grupos); o restauro de uma cópia sem `extrato_grupos.csv` fica com os iniciais |
+
+---
+
+## Sessão 08/12/2026 — extrato-fase-2-importacao-v10-pwm
+Esquema **v10** · 770 testes (721 + 49), corridos pelo Claude num venv à parte (Windows, Python 3.14.6)
+
+**Objetivo:** fase 2 de `docs/especificacao-extratos.md`: esquema v10, importação sem duplicados e ecrã de carregar
+com pré-visualização. Categorias, regras e revisão ficam para a fase 3 (as tabelas já existem).
+
+**Esquema v10 (`app/db.py`):** as sete tabelas da secção 11 da especificação, todas de uma vez, para as fases 3 a 5
+não precisarem de outra migração. Diferenças face à sugestão: `CHECK` de datas reais em todas as datas (como nas outras
+tabelas), `importado_em` e `criada_em` em `AAAA-MM-DD HH:MM:SS`, `linhas_novas <= linhas_lidas`, uma categoria liga-se
+a uma plataforma **ou** a uma rota (nunca às duas), `categoria_id` e `origem` são NULL juntos, `regra_id` passa a NULL
+se a regra for apagada, índice por `data_operacao`. Categorias e regras com movimentos não se apagam (`RESTRICT`).
+**Categorias iniciais com nomes genéricos** ("Corretora A", "PPR A", "Plataforma P2P", "Para conta intermédia A"…) em
+vez dos nomes de plataformas e bancos da secção 5 da especificação: regra do `CLAUDE.md` (nada de bancos reais ligados
+a contas reais no Git); o dono renomeia-as no ecrã da fase 3. Um teste garante que os nomes reais não aparecem.
+
+**Importação (`app/extrato.py`):**
+- `pre_visualizar(conn, extrato)`: período, linhas, novas vs já gravadas (pela chave natural), contagem por mês, saldo
+  antes e depois, e avisos que não bloqueiam: buraco antes do ficheiro (o saldo inicial não é o saldo de nenhum
+  movimento do último dia gravado anterior), buraco depois (o saldo final não liga ao primeiro dia gravado a seguir),
+  movimentos gravados no período que faltam no ficheiro, e data de geração não lida. Quando o primeiro (ou o último)
+  movimento do ficheiro já está gravado, os extratos sobrepõem-se e não há buraco desse lado.
+- `gravar(conn, extrato)`: uma transação; regista sempre a importação (mesmo com 0 novas: a data de geração é o que
+  vai tornar um mês completo) e faz `INSERT OR IGNORE` dos movimentos; devolve (id, novas). Um movimento já gravado
+  fica com a categoria que tinha.
+- **Entre a pré-visualização e o "Gravar"** o ficheiro não fica em disco nem na memória do servidor (D3): os movimentos
+  já lidos vão num campo escondido em JSON (`para_json`) e voltam com `de_json`, que repete as validações (datas reais,
+  cêntimos inteiros sem `bool`/`float`, saldo corrido). O titular nunca chega à página porque nunca chegou ao `Extrato`.
+- `importacoes(conn)`: lista para o ecrã. `_validar_saldo_corrido` separado de `interpretar` para servir as duas.
+
+**Ecrã `/extrato` (`app/rotas_extrato.py`, `app/templates/extrato.html`):** barra lateral "Extrato"; carregar
+(`multipart`, só `.xls`, máximo 2 MB, lido em memória), pré-visualização com "Gravar N movimento(s)" (formulário com
+`data-avisar-sair data-por-gravar`), mensagem com novas e já gravadas, cópia de segurança depois de gravar, lista dos
+extratos carregados. Filtro novo `dia` em `app/web.py` (AAAA-MM-DD → DD/MM/AAAA).
+
+**Cópias e restauro:** as sete tabelas em `backup.TABELAS` (ordem de carga respeita as chaves estrangeiras) e em
+`restauro.TABELAS_OPCIONAIS`; com `extrato_grupos.csv` na cópia, o restauro troca os grupos e categorias iniciais pelos
+da cópia (como já fazia com `categorias`).
+
+**Testes:** `tests/test_extrato_importacao.py` (29: sobreposição, mesmo ficheiro duas vezes, buracos dos dois lados,
+compras iguais no mesmo dia, categoria preservada, tudo-ou-nada, JSON estragado), `tests/test_main_extrato.py` (14:
+ecrã, titular fora da página, da base e das cópias CSV, ficheiros errados, dados estragados), 5 novos em
+`tests/test_migracao.py` com o esquema exato da v9 em `tests/esquema_v9.sql` (gerado pelo `app/db.py` de `ed6f6db`),
+e ajustes em `test_restauro.py`, `test_layout.py`. A asserção `SCHEMA_VERSION == 9` do teste da v9 passou a não fixar
+a versão.
+
+**Verificado:** 770 testes; no browser, base temporária com o `.xls` fictício: pré-visualização, "Gravar", mensagem,
+lista; 420 px sem scroll horizontal; sem erros de JavaScript. Extratos reais de outubro e novembro (`data/extratos/`,
+fora do Git) lidos por `interpretar` + `pre_visualizar` + `gravar` numa base em memória, mostrando só contagens: ambos
+aceites, 0 novas na segunda gravação, 0 avisos, e o saldo final de outubro liga ao inicial de novembro.
+
+**Por confirmar:** `pytest -q` no venv do Windows do dono; carregar os extratos reais **no ecrã** com a base real.
+Atualizar o ecrã depois de "Gravar" (F5) volta a enviar o formulário: não duplica movimentos, mas regista outra
+importação com 0 novas (como os outros ecrãs, sem redirecionamento).
+
+**Ficheiros:** `app/db.py`, `app/extrato.py`, `app/backup.py`, `app/restauro.py`, `app/web.py`, `app/main.py`,
+`app/templates/base.html`; novos `app/rotas_extrato.py`, `app/templates/extrato.html`, `tests/esquema_v9.sql`,
+`tests/test_extrato_importacao.py`, `tests/test_main_extrato.py`; testes ajustados `test_migracao.py`,
+`test_restauro.py`, `test_layout.py`; `CLAUDE.md` (mapa do código).
 
 ---
 

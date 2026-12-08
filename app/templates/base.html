@@ -33,6 +33,9 @@
       <a href="/fiscal"{% if caminho.startswith('/fiscal') %} aria-current="page"{% endif %}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>
         Fiscal</a>
+      <a href="/extrato"{% if caminho.startswith('/extrato') %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+        Extrato</a>
     </nav>
     <form class="sair" method="post" action="/sair" id="form-sair">
       <button type="submit" class="secundario">Guardar e sair</button>

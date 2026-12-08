@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import (aforro, backup, calc, categorias, checkin, configuracao, copia_externa, dashboard, db, fiscal, indices,
-                 plataformas, rotas_fiscal, rotas_ips)
+                 plataformas, rotas_extrato, rotas_fiscal, rotas_ips)
 from app.web import _pct, backup_depois_de_mudar as _backup_depois_de_mudar, form_texto as _form_texto, templates
 
 AVISOS = {
@@ -33,6 +33,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Personal Wealth Manager", lifespan=lifespan)
 app.include_router(rotas_ips.router)  # /ips (v9)
 app.include_router(rotas_fiscal.router)  # /fiscal (v9)
+app.include_router(rotas_extrato.router)  # /extrato (v10)
 
 # Só se responde a pedidos para a própria máquina: um domínio externo que passe a apontar para 127.0.0.1
 # (DNS rebinding) chega com outro Host e é recusado.

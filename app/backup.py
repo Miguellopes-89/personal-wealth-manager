@@ -28,6 +28,9 @@ TABELAS = (
     "indices", "valores_indice",  # v6: os índices antes dos seus valores
     "subscricoes_aforro",  # v7
     "classes_plataforma", "ips_alvos", "ips_textos", "fiscal_plataforma",  # v9
+    # v10: grupos antes das categorias, rotas antes das categorias e dos destinos, regras antes dos movimentos
+    "extrato_grupos", "extrato_rotas", "extrato_rota_destinos", "extrato_categorias", "extrato_regras",
+    "extrato_importacoes", "extrato_movimentos",
 )
 PADRAO_PASTA = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}$")
 _PADRAO_TEMPORARIA = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}\.tmp$")

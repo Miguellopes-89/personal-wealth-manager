@@ -10,13 +10,15 @@ import sqlite3
 import unicodedata
 from pathlib import Path
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 # 2: registos_mensais.data_leitura; 3: tabela configuracao; 4: tabela depositos_desafio;
 # 5: tabela categorias (editáveis na app) e plataformas.categoria passa a apontar para ela;
 # 6: tabelas indices e valores_indice (comparação com índices de referência)
 # 7: tabela subscricoes_aforro (simulação do valor dos Certificados de Aforro no vencimento)
 # 8: categorias `credito` (Créditos) e `imovel` (Casa): património líquido = ativos - dívidas (sem tabelas novas)
 # 9: IPS e classes de ativo (classes_plataforma, ips_alvos, ips_textos) e visão fiscal (fiscal_plataforma)
+# 10: extrato da Conta Principal (extrato_importacoes, extrato_movimentos, extrato_grupos, extrato_categorias,
+#     extrato_rotas, extrato_rota_destinos, extrato_regras) e categorias iniciais do extrato
 
 # Categorias criadas com a base (ou na migração para a v5): (código, nome no ecrã, cor).
 # Depois disso vivem na tabela `categorias` e editam-se na app; o código nunca muda.
@@ -40,6 +42,37 @@ CATEGORIAS = tuple(c for c, _, _ in CATEGORIAS_BASE)  # códigos de origem (não
 CATEGORIAS_V8 = (
     ("credito", "Créditos", "#9b3d3d"),
     ("imovel", "Casa", "#6d6875"),
+)
+
+# Categorias iniciais do extrato (v10, docs/especificacao-extratos.md secção 5): (tipo, grupo, categorias).
+# Os tipos são fixos (o painel faz contas com eles); grupos e categorias editam-se na app. Nomes GENÉRICOS:
+# os nomes reais (salários, filhos, plataformas e bancos de cada um) dão-se no ecrã e nunca entram no Git.
+TIPOS_EXTRATO = ("receita", "despesa", "poupanca", "interno")
+EXTRATO_CATEGORIAS_BASE = (
+    ("receita", "Trabalho", ("Salário 1", "Salário 2", "Subsídios/prémios")),
+    ("receita", "Estado", ("Reembolso de IRS", "Abono de família")),
+    ("receita", "Outras", ("Reembolsos", "Transferências recebidas", "Outras receitas")),
+    ("despesa", "Habitação", ("Prestação crédito habitação", "Seguro multifunções", "Condomínio", "IMI",
+                              "Manutenção/obras")),
+    ("despesa", "Utilidades", ("Luz", "Gás", "Água", "Net+TV+telemóveis")),
+    ("despesa", "Alimentação", ("Mercearia", "Restaurantes e cafés", "Takeaway/entregas")),
+    ("despesa", "Transportes", ("Prestação crédito automóvel", "Combustível", "Portagens/Via Verde", "Estacionamento",
+                                "Seguro/IUC/manutenção auto", "Transportes públicos")),
+    ("despesa", "Saúde", ("Farmácia", "Consultas e exames", "Seguro de saúde")),
+    ("despesa", "Filhos", ("Creche/escola", "Atividades", "Roupa e outros")),
+    ("despesa", "Pessoal", ("Vestuário", "Cuidados pessoais", "Desporto")),
+    ("despesa", "Lazer", ("Viagens", "Subscrições", "Saídas e cultura", "Ofertas")),
+    ("despesa", "Casa e equipamento", ("Mobiliário", "Eletrodomésticos", "Compras online")),
+    ("despesa", "Finanças", ("Comissões bancárias", "Impostos", "Pagamento do cartão de crédito")),
+    ("despesa", "Outros", ("Outras despesas",)),
+    ("poupanca", "Investimento", ("Corretora A", "Corretora B")),
+    ("poupanca", "Reforma", ("PPR A", "PPR B")),
+    ("poupanca", "Poupança", ("Plataforma P2P", "Conta poupança", "Certificados de Aforro", "Conta de viagens")),
+    ("poupanca", "Dívida", ("Amortização de capital",)),
+    ("interno", "Contas próprias", ("Para conta intermédia A", "Para conta intermédia B",
+                                    "De outras contas próprias")),
+    ("interno", "Numerário", ("Levantamento para casa", "Depósito de numerário")),
+    ("interno", "Trabalho", ("Despesas a reembolsar",)),
 )
 
 # Desde a v5 a coluna categoria aponta para a tabela categorias; sem isto, a tabela plataformas é antiga
@@ -187,6 +220,84 @@ CREATE TABLE IF NOT EXISTS fiscal_plataforma (
     data_custo    TEXT    NOT NULL CHECK (COALESCE(date(data_custo) = data_custo, 0)),
     taxa          INTEGER NOT NULL CHECK (taxa BETWEEN 0 AND 10000)
 );
+
+-- Extrato da Conta Principal (v10, docs/especificacao-extratos.md). Uma linha por ficheiro carregado, mesmo sem
+-- movimentos novos: a data de geração (linha 1 do ficheiro) é o que diz que um mês está completo.
+-- Sem o nome do ficheiro nem o titular (dados pessoais).
+CREATE TABLE IF NOT EXISTS extrato_importacoes (
+    id           INTEGER PRIMARY KEY,
+    data_geracao TEXT    CHECK (data_geracao IS NULL OR COALESCE(date(data_geracao) = data_geracao, 0)),
+    data_min     TEXT    NOT NULL CHECK (COALESCE(date(data_min) = data_min, 0)),
+    data_max     TEXT    NOT NULL CHECK (COALESCE(date(data_max) = data_max, 0) AND data_max >= data_min),
+    linhas_lidas INTEGER NOT NULL CHECK (linhas_lidas > 0),
+    linhas_novas INTEGER NOT NULL CHECK (linhas_novas BETWEEN 0 AND linhas_lidas),
+    importado_em TEXT    NOT NULL CHECK (COALESCE(datetime(importado_em) = importado_em, 0))
+);
+
+-- Grupos e categorias do extrato: Tipo (fixo) > Grupo > Categoria. Uma categoria com movimentos ou regras não se
+-- apaga (RESTRICT): desativa-se. Uma categoria de poupança pode ligar-se a uma plataforma OU a uma rota.
+CREATE TABLE IF NOT EXISTS extrato_grupos (
+    id    INTEGER PRIMARY KEY,
+    tipo  TEXT    NOT NULL CHECK (tipo IN ('receita', 'despesa', 'poupanca', 'interno')),
+    nome  TEXT    NOT NULL COLLATE NOCASE CHECK (length(trim(nome)) > 0),
+    ordem INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (tipo, nome)
+);
+
+-- Rota: caminho do dinheiro da Conta Principal até às plataformas, por uma conta intermédia (conferência com o
+-- check-in). Criadas e ligadas no ecrã: os ids das plataformas reais não se conhecem no código.
+CREATE TABLE IF NOT EXISTS extrato_rotas (
+    id                  INTEGER PRIMARY KEY,
+    nome                TEXT    NOT NULL COLLATE NOCASE UNIQUE CHECK (length(trim(nome)) > 0),
+    conta_intermedia_id INTEGER REFERENCES plataformas(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS extrato_rota_destinos (
+    rota_id       INTEGER NOT NULL REFERENCES extrato_rotas(id) ON DELETE CASCADE,
+    plataforma_id INTEGER NOT NULL REFERENCES plataformas(id) ON DELETE RESTRICT,
+    PRIMARY KEY (rota_id, plataforma_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS extrato_categorias (
+    id            INTEGER PRIMARY KEY,
+    grupo_id      INTEGER NOT NULL REFERENCES extrato_grupos(id) ON DELETE RESTRICT,
+    nome          TEXT    NOT NULL COLLATE NOCASE CHECK (length(trim(nome)) > 0),
+    plataforma_id INTEGER REFERENCES plataformas(id) ON DELETE RESTRICT,
+    rota_id       INTEGER REFERENCES extrato_rotas(id) ON DELETE RESTRICT,
+    ativa         INTEGER NOT NULL DEFAULT 1 CHECK (ativa IN (0, 1)),
+    ordem         INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (grupo_id, nome),
+    CHECK (plataforma_id IS NULL OR rota_id IS NULL)
+);
+
+-- Regras de classificação: o descritivo normalizado CONTÉM `padrao`; `sinal` e `montante_cent` opcionais.
+CREATE TABLE IF NOT EXISTS extrato_regras (
+    id             INTEGER PRIMARY KEY,
+    padrao         TEXT    NOT NULL CHECK (length(trim(padrao)) > 0),
+    sinal          TEXT    CHECK (sinal IS NULL OR sinal IN ('entrada', 'saida')),
+    montante_cent  INTEGER,
+    categoria_id   INTEGER NOT NULL REFERENCES extrato_categorias(id) ON DELETE RESTRICT,
+    criada_em      TEXT    NOT NULL CHECK (COALESCE(datetime(criada_em) = criada_em, 0)),
+    vezes_aplicada INTEGER NOT NULL DEFAULT 0 CHECK (vezes_aplicada >= 0)
+);
+
+-- Movimentos: chave natural com o saldo corrido, que distingue duas compras iguais no mesmo dia. Carregar o mesmo
+-- ficheiro duas vezes, ou extratos sobrepostos, não duplica nada. Sem categoria = "Por classificar".
+CREATE TABLE IF NOT EXISTS extrato_movimentos (
+    id            INTEGER PRIMARY KEY,
+    importacao_id INTEGER NOT NULL REFERENCES extrato_importacoes(id) ON DELETE RESTRICT,
+    data_operacao TEXT    NOT NULL CHECK (COALESCE(date(data_operacao) = data_operacao, 0)),
+    data_valor    TEXT    NOT NULL CHECK (COALESCE(date(data_valor) = data_valor, 0)),
+    descricao     TEXT    NOT NULL,
+    montante_cent INTEGER NOT NULL,
+    saldo_cent    INTEGER NOT NULL,
+    categoria_id  INTEGER REFERENCES extrato_categorias(id) ON DELETE RESTRICT,
+    origem        TEXT    CHECK (origem IS NULL OR origem IN ('regra', 'manual')),
+    regra_id      INTEGER REFERENCES extrato_regras(id) ON DELETE SET NULL,
+    UNIQUE (data_operacao, data_valor, descricao, montante_cent, saldo_cent),
+    CHECK ((categoria_id IS NULL) = (origem IS NULL))
+);
+CREATE INDEX IF NOT EXISTS extrato_movimentos_mes ON extrato_movimentos (data_operacao);
 """
 
 
@@ -257,8 +368,9 @@ def _migrar(conn: sqlite3.Connection) -> None:
     """Atualiza uma base criada por uma versão anterior do esquema, sem perder dados."""
     if "data_leitura" not in _colunas(conn, "registos_mensais"):  # versão 1 -> 2
         conn.execute(f"ALTER TABLE registos_mensais ADD COLUMN {_COLUNA_DATA_LEITURA}")
-    # 2 -> 3, 3 -> 4, 5 -> 6, 6 -> 7 e 8 -> 9: as tabelas configuracao, depositos_desafio, indices, valores_indice,
-    # subscricoes_aforro, classes_plataforma, ips_alvos, ips_textos e fiscal_plataforma são criadas
+    # 2 -> 3, 3 -> 4, 5 -> 6, 6 -> 7, 8 -> 9 e 9 -> 10: as tabelas configuracao, depositos_desafio, indices,
+    # valores_indice, subscricoes_aforro, classes_plataforma, ips_alvos, ips_textos, fiscal_plataforma e as
+    # extrato_* são criadas
     # pelo CREATE TABLE IF NOT EXISTS do SCHEMA; uma base antiga fica com elas vazias.
     sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'plataformas'").fetchone()[0]
     if _MARCA_V5 not in sql:  # 4 -> 5
@@ -283,6 +395,21 @@ def garantir_categorias_v8(conn: sqlite3.Connection) -> None:
         conn.execute("INSERT INTO categorias (codigo, nome, cor, ordem) VALUES (?, ?, ?, ?)", (codigo, nome, cor, ordem))
 
 
+def garantir_categorias_extrato(conn: sqlite3.Connection) -> None:
+    """Cria os grupos e categorias iniciais do extrato se ainda não houver nenhum grupo (base nova, migração para a
+    v10, ou restauro de uma cópia anterior à v10). Não faz commit: o restauro usa-a dentro da sua transação."""
+    if conn.execute("SELECT 1 FROM extrato_grupos LIMIT 1").fetchone():
+        return
+    for ordem_grupo, (tipo, grupo, categorias) in enumerate(EXTRATO_CATEGORIAS_BASE, start=1):
+        grupo_id = conn.execute(
+            "INSERT INTO extrato_grupos (tipo, nome, ordem) VALUES (?, ?, ?)", (tipo, grupo, ordem_grupo)
+        ).lastrowid
+        conn.executemany(
+            "INSERT INTO extrato_categorias (grupo_id, nome, ordem) VALUES (?, ?, ?)",
+            [(grupo_id, nome, i) for i, nome in enumerate(categorias, start=1)],
+        )
+
+
 def init_db(conn: sqlite3.Connection) -> None:
     """Cria as tabelas em falta e migra bases antigas. Idempotente. Recusa bases de uma versão futura."""
     versao = conn.execute("PRAGMA user_version").fetchone()[0]
@@ -301,6 +428,9 @@ def init_db(conn: sqlite3.Connection) -> None:
         conn.commit()
     if versao < 8:
         garantir_categorias_v8(conn)
+    if versao < 10:
+        # Só ao criar a base ou ao migrar para a v10: grupos apagados na app depois disso não voltam.
+        garantir_categorias_extrato(conn)
     _migrar(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()

@@ -25,8 +25,11 @@ from app import backup, db
 COLUNAS_OPCIONAIS = {"registos_mensais": ("data_leitura",)}
 # Tabelas acrescentadas em versões posteriores: uma cópia antiga sem o CSV restaura-se com a tabela vazia.
 # `categorias` (v5): uma cópia antiga sem o CSV fica com as categorias de origem, as únicas que existiam até à v4.
+# Extrato (v10): uma cópia antiga sem `extrato_grupos.csv` fica com os grupos e categorias iniciais.
 TABELAS_OPCIONAIS = ("categorias", "configuracao", "depositos_desafio", "indices", "valores_indice",
-                      "subscricoes_aforro", "classes_plataforma", "ips_alvos", "ips_textos", "fiscal_plataforma")
+                      "subscricoes_aforro", "classes_plataforma", "ips_alvos", "ips_textos", "fiscal_plataforma",
+                      "extrato_grupos", "extrato_rotas", "extrato_rota_destinos", "extrato_categorias",
+                      "extrato_regras", "extrato_importacoes", "extrato_movimentos")
 
 
 def ultima_copia(pasta_base: Path) -> Path:
@@ -107,6 +110,10 @@ def restaurar(pasta_copia: Path, destino: Path) -> dict[str, int]:
             if (pasta_copia / "categorias.csv").is_file():
                 # A base nova nasce com as categorias de origem; a cópia traz as suas (com nomes e cores editados).
                 conn.execute("DELETE FROM categorias")
+            if (pasta_copia / "extrato_grupos.csv").is_file():
+                # O mesmo para os grupos e categorias iniciais do extrato (v10): a cópia traz os do dono.
+                conn.execute("DELETE FROM extrato_categorias")
+                conn.execute("DELETE FROM extrato_grupos")
             for tabela in backup.TABELAS:
                 contagens[tabela] = _carregar_tabela(conn, tabela, pasta_copia / f"{tabela}.csv")
             # Uma cópia anterior à v8 não traz Créditos nem Casa: a base restaurada é v8 e precisa delas.

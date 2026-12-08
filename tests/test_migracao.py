@@ -542,7 +542,7 @@ def test_base_v8_migra_para_v9_sem_perder_dados(tmp_path):
 
     db.init_db(conn)
 
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 9
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
     assert _conteudo(conn, TABELAS_V8) == antes  # nem as categorias mudam
     for tabela in TABELAS_V9:
         assert conn.execute(f"SELECT COUNT(*) FROM {tabela}").fetchone()[0] == 0
@@ -594,3 +594,151 @@ def test_copia_v9_restaura_e_copia_v8_tambem(tmp_path):
         (copia / f"{tabela}.csv").unlink()
     contagens = restauro.restaurar(copia, tmp_path / "restaurada_v8.db")
     assert all(contagens[t] == 0 for t in TABELAS_V9) and contagens["registos_mensais"] == 2
+
+
+# --- v9 -> v10: extrato da Conta Principal ----------------------------------------------------------------------
+
+ESQUEMA_V9 = (Path(__file__).parent / "esquema_v9.sql").read_text(encoding="utf-8")
+TABELAS_ATE_V9 = TABELAS_V8 + TABELAS_V9
+TABELAS_V10 = ("extrato_grupos", "extrato_rotas", "extrato_rota_destinos", "extrato_categorias", "extrato_regras",
+               "extrato_importacoes", "extrato_movimentos")
+N_GRUPOS = len(db.EXTRATO_CATEGORIAS_BASE)
+N_CATEGORIAS = sum(len(c) for _, _, c in db.EXTRATO_CATEGORIAS_BASE)
+
+
+def _base_v9(caminho):
+    conn = db.connect(caminho)
+    conn.executescript(ESQUEMA_V9)
+    conn.executescript(
+        """
+        INSERT INTO plataformas (id, nome, categoria, titular, ordem) VALUES
+            (4, 'Corretora Exemplo', 'investimento', 'Ana', 10), (5, 'Conta Exemplo', 'conta_corrente', 'Rui', 20);
+        INSERT INTO registos_mensais VALUES (4, '2026-11', 105000, 5000, '2026-11-01'), (5, '2026-11', 90000, 0, '2026-11-01');
+        INSERT INTO classes_plataforma VALUES (4, 'acoes', 10000);
+        INSERT INTO fiscal_plataforma VALUES (4, 100000, '2026-11-01', 2800);
+        """
+    )
+    conn.commit()
+    return conn
+
+
+def test_base_v9_migra_para_v10_sem_perder_dados(tmp_path):
+    conn = _base_v9(tmp_path / "v9.db")
+    antes = _conteudo(conn, TABELAS_ATE_V9)
+
+    db.init_db(conn)
+
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 10
+    assert _conteudo(conn, TABELAS_ATE_V9) == antes
+    assert conn.execute("SELECT COUNT(*) FROM extrato_grupos").fetchone()[0] == N_GRUPOS
+    assert conn.execute("SELECT COUNT(*) FROM extrato_categorias").fetchone()[0] == N_CATEGORIAS
+    for tabela in ("extrato_rotas", "extrato_rota_destinos", "extrato_regras", "extrato_importacoes",
+                   "extrato_movimentos"):
+        assert conn.execute(f"SELECT COUNT(*) FROM {tabela}").fetchone()[0] == 0
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    tipos = {r[0] for r in conn.execute("SELECT DISTINCT tipo FROM extrato_grupos")}
+    assert tipos == set(db.TIPOS_EXTRATO)
+
+
+def test_migracao_v10_e_idempotente_e_nao_repoe_grupos_apagados(tmp_path):
+    conn = _base_v9(tmp_path / "v9.db")
+    db.init_db(conn)
+    grupo = conn.execute("SELECT id FROM extrato_grupos WHERE tipo = 'despesa' AND nome = 'Outros'").fetchone()[0]
+    conn.execute("DELETE FROM extrato_categorias WHERE grupo_id = ?", (grupo,))
+    conn.execute("DELETE FROM extrato_grupos WHERE id = ?", (grupo,))
+    conn.commit()
+    db.init_db(conn)
+    assert conn.execute("SELECT COUNT(*) FROM extrato_grupos").fetchone()[0] == N_GRUPOS - 1
+    assert conn.execute("SELECT COUNT(*) FROM extrato_categorias").fetchone()[0] == N_CATEGORIAS - 1
+
+
+def test_categorias_iniciais_do_extrato_nao_tem_nomes_pessoais():
+    # Regra do projeto: nada de nomes de bancos ou plataformas reais nas categorias que vão para o Git.
+    texto = " ".join(g + " " + " ".join(c) for _, g, c in db.EXTRATO_CATEGORIAS_BASE).lower()
+    for proibido in ("revolut", "activobank", "degiro", "xtb", "bondora", "trade republic", "stoik"):
+        assert proibido not in texto
+
+
+def _uma_categoria(conn, nome):
+    return conn.execute("SELECT id FROM extrato_categorias WHERE nome = ?", (nome,)).fetchone()[0]
+
+
+def test_tabelas_v10_validam_os_dados(tmp_path):
+    conn = _base_v9(tmp_path / "v9.db")
+    db.init_db(conn)
+    conn.execute("INSERT INTO extrato_rotas (id, nome, conta_intermedia_id) VALUES (1, 'Rota Exemplo', 5)")
+    conn.execute("INSERT INTO extrato_rota_destinos VALUES (1, 4)")
+    conn.execute("INSERT INTO extrato_importacoes VALUES (1, '2026-12-08', '2026-10-01', '2026-10-31', 2, 2, "
+                 "'2026-12-08 10:00:00')")
+    farmacia = _uma_categoria(conn, "Farmácia")
+    conn.execute("INSERT INTO extrato_movimentos (importacao_id, data_operacao, data_valor, descricao, montante_cent, "
+                 "saldo_cent) VALUES (1, '2026-10-01', '2026-10-01', 'Farmacia Y', -730, 49270)")
+    for sql in (
+        "INSERT INTO extrato_grupos (tipo, nome) VALUES ('outro', 'X')",  # tipo fora da lista
+        "INSERT INTO extrato_grupos (tipo, nome) VALUES ('despesa', 'saúde')",  # repetido (sem maiúsculas)
+        "INSERT INTO extrato_grupos (tipo, nome) VALUES ('despesa', '  ')",
+        "INSERT INTO extrato_categorias (grupo_id, nome, plataforma_id, rota_id) VALUES (1, 'Dupla', 4, 1)",
+        "INSERT INTO extrato_categorias (grupo_id, nome) VALUES (999, 'Sem grupo')",
+        "INSERT INTO extrato_rota_destinos VALUES (1, 999)",
+        "INSERT INTO extrato_importacoes VALUES (2, NULL, '2026-10-31', '2026-10-01', 1, 1, '2026-12-08 10:00:00')",
+        "INSERT INTO extrato_importacoes VALUES (2, NULL, '2026-10-01', '2026-10-31', 1, 2, '2026-12-08 10:00:00')",
+        "INSERT INTO extrato_importacoes VALUES (2, '2026-02-30', '2026-10-01', '2026-10-31', 1, 1, '2026-12-08 10:00:00')",
+        "INSERT INTO extrato_importacoes VALUES (2, NULL, '2026-10-01', '2026-10-31', 1, 1, '08/12/2026')",
+        # o mesmo movimento outra vez (chave natural)
+        "INSERT INTO extrato_movimentos (importacao_id, data_operacao, data_valor, descricao, montante_cent, "
+        "saldo_cent) VALUES (1, '2026-10-01', '2026-10-01', 'Farmacia Y', -730, 49270)",
+        "INSERT INTO extrato_movimentos (importacao_id, data_operacao, data_valor, descricao, montante_cent, "
+        "saldo_cent) VALUES (1, '2026-10-32', '2026-10-01', 'X', -1, 1)",
+        # categoria sem origem, e origem desconhecida
+        f"INSERT INTO extrato_movimentos (importacao_id, data_operacao, data_valor, descricao, montante_cent, "
+        f"saldo_cent, categoria_id) VALUES (1, '2026-10-02', '2026-10-02', 'X', -1, 1, {farmacia})",
+        f"INSERT INTO extrato_movimentos (importacao_id, data_operacao, data_valor, descricao, montante_cent, "
+        f"saldo_cent, categoria_id, origem) VALUES (1, '2026-10-02', '2026-10-02', 'X', -1, 1, {farmacia}, 'ia')",
+        f"INSERT INTO extrato_regras (padrao, sinal, categoria_id, criada_em) VALUES ('farmacia', 'talvez', {farmacia}, "
+        "'2026-12-08 10:00:00')",
+    ):
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(sql)
+    # Uma categoria com movimentos não se apaga (desativa-se).
+    conn.execute("UPDATE extrato_movimentos SET categoria_id = ?, origem = 'manual'", (farmacia,))
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("DELETE FROM extrato_categorias WHERE id = ?", (farmacia,))
+    # Uma plataforma usada numa rota não se apaga.
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("DELETE FROM plataformas WHERE id = 5")
+
+
+def test_copia_v10_restaura_e_copia_v9_tambem(tmp_path):
+    conn = _base_v9(tmp_path / "v9.db")
+    db.init_db(conn)
+    conn.execute("UPDATE extrato_categorias SET nome = 'Ordenado Exemplo' WHERE nome = 'Salário 1'")
+    conn.execute("INSERT INTO extrato_grupos (tipo, nome, ordem) VALUES ('despesa', 'Animais', 99)")
+    conn.execute("INSERT INTO extrato_rotas (id, nome, conta_intermedia_id) VALUES (1, 'Rota; com \"aspas\"', 5)")
+    conn.execute("INSERT INTO extrato_rota_destinos VALUES (1, 4)")
+    corretora = _uma_categoria(conn, "Corretora A")
+    conn.execute("UPDATE extrato_categorias SET rota_id = 1 WHERE id = ?", (corretora,))
+    conn.execute("INSERT INTO extrato_regras (id, padrao, sinal, montante_cent, categoria_id, criada_em, vezes_aplicada) "
+                 "VALUES (1, 'gg0000000-e', 'saida', NULL, ?, '2026-12-08 10:00:00', 1)", (corretora,))
+    conn.execute("INSERT INTO extrato_importacoes VALUES (1, NULL, '2026-10-01', '2026-10-02', 2, 2, "
+                 "'2026-12-08 10:00:00')")
+    conn.execute("INSERT INTO extrato_movimentos VALUES (1, 1, '2026-10-01', '2026-09-30', '12345678 Gg0000000-E1', "
+                 "-2500, 47500, ?, 'regra', 1)", (corretora,))
+    conn.execute("INSERT INTO extrato_movimentos VALUES (2, 1, '2026-10-02', '2026-10-02', 'Compra; \"x\"', "
+                 "-1, 47499, NULL, NULL, NULL)")
+    conn.commit()
+    copia = backup.exportar_csv(conn, tmp_path / "backup", agora=datetime(2026, 12, 8, 12, 0, 0))
+
+    restauro.restaurar(copia, tmp_path / "restaurada.db")
+    nova = db.connect(tmp_path / "restaurada.db")
+    assert _conteudo(nova, TABELAS_V10) == _conteudo(conn, TABELAS_V10)  # com os nomes editados, sem os iniciais
+    nova.close()
+
+    for tabela in TABELAS_V10:  # como uma cópia feita antes da v10
+        (copia / f"{tabela}.csv").unlink()
+    contagens = restauro.restaurar(copia, tmp_path / "restaurada_v9.db")
+    assert contagens["extrato_movimentos"] == 0 and contagens["registos_mensais"] == 2
+    antiga = db.connect(tmp_path / "restaurada_v9.db")
+    assert antiga.execute("SELECT COUNT(*) FROM extrato_grupos").fetchone()[0] == N_GRUPOS  # os iniciais
+    assert antiga.execute("SELECT COUNT(*) FROM extrato_categorias").fetchone()[0] == N_CATEGORIAS
+    antiga.close()

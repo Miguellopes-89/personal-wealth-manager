@@ -50,7 +50,11 @@ def test_ida_e_volta_reproduz_exatamente_os_dados(origem, tmp_path):
     contagens = restauro.restaurar(copia, destino)
 
     assert contagens == {"categorias": len(db.CATEGORIAS_BASE + db.CATEGORIAS_V8), "plataformas": 2, "registos_mensais": 3, "planos": 1, "configuracao": 1, "depositos_desafio": 0, "indices": 0, "valores_indice": 0, "subscricoes_aforro": 0,
-                         "classes_plataforma": 0, "ips_alvos": 0, "ips_textos": 0, "fiscal_plataforma": 0}
+                         "classes_plataforma": 0, "ips_alvos": 0, "ips_textos": 0, "fiscal_plataforma": 0,
+                         "extrato_grupos": len(db.EXTRATO_CATEGORIAS_BASE), "extrato_rotas": 0,
+                         "extrato_rota_destinos": 0,
+                         "extrato_categorias": sum(len(c) for _, _, c in db.EXTRATO_CATEGORIAS_BASE),
+                         "extrato_regras": 0, "extrato_importacoes": 0, "extrato_movimentos": 0}
     nova = db.connect(destino)
     try:
         assert _tudo(nova) == _tudo(origem)  # inclui NULL, ';', aspas e aporte negativo
