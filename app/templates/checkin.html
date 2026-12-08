@@ -14,7 +14,7 @@
 </form>
 
 {% if erro_geral %}<div class="banner erro">{{ erro_geral }}</div>{% endif %}
-{% if aviso_backup %}<div class="banner erro">{{ aviso_backup }}</div>{% endif %}
+{% if aviso_backup %}<div class="banner{% if aviso_backup.grave %} erro{% endif %}">{{ aviso_backup }}</div>{% endif %}
 
 {% if resultado %}
 <div class="banner ok">

@@ -32,12 +32,35 @@ templates.env.filters["taxa"] = aforro.taxa_para_texto
 templates.env.filters["peso"] = ips.peso_para_texto
 
 
-def backup_depois_de_mudar(conn) -> str | None:
+class AvisoCopia(str):
+    """Texto do aviso da cópia de segurança. `grave` = a cópia falhou (banner vermelho); senão a cópia foi feita e
+    só a limpeza das antigas falhou (banner amarelo). Os ecrãs usam `aviso_backup.grave` para escolher a cor."""
+
+    grave: bool
+
+    def __new__(cls, texto: str, grave: bool):
+        obj = super().__new__(cls, texto)
+        obj.grave = grave
+        return obj
+
+
+def backup_depois_de_mudar(conn) -> AvisoCopia | None:
     """Cópia de segurança depois de uma alteração; se falhar, devolve o aviso (a alteração fica)."""
     try:
         backup.exportar_csv(conn, backup.pasta_backup_por_defeito())
+    except backup.LimpezaIncompleta as aviso:  # a cópia foi feita: só a limpeza das antigas falhou
+        return AvisoCopia(
+            f"Gravado, e a cópia de segurança foi feita ({aviso.copia.name}), mas não foi possível apagar "
+            f"{len(aviso.pastas)} cópia(s) antiga(s) ({', '.join(aviso.pastas)}): {aviso.erro}. "
+            "Os dados estão seguros; a limpeza tenta outra vez na próxima cópia.",
+            grave=False,
+        )
     except Exception as exc:
-        return f"Gravado, mas a cópia de segurança falhou ({type(exc).__name__}: {exc}). Carrega em Guardar e sair para tentar outra vez."
+        return AvisoCopia(
+            f"Gravado, mas a cópia de segurança falhou ({type(exc).__name__}: {exc}). "
+            "Carrega em Guardar e sair para tentar outra vez.",
+            grave=True,
+        )
     return None
 
 

@@ -4,7 +4,7 @@
 <div class="cabecalho"><h1>Fiscal</h1></div>
 
 {% if erro_geral %}<div class="banner erro">{{ erro_geral }}</div>{% endif %}
-{% if aviso_backup %}<div class="banner erro">{{ aviso_backup }}</div>{% endif %}
+{% if aviso_backup %}<div class="banner{% if aviso_backup.grave %} erro{% endif %}">{{ aviso_backup }}</div>{% endif %}
 {% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
 
 <p class="sub notas">Imposto latente: o que se pagaria se o ganho ainda não realizado de cada plataforma fosse

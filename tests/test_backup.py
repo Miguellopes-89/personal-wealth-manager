@@ -1,9 +1,12 @@
 import csv
+import os
+import stat
+import sys
 from datetime import datetime, timedelta
 
 import pytest
 
-from app import db
+from app import backup, db
 from app.backup import TABELAS, exportar_csv
 
 
@@ -161,3 +164,67 @@ def test_renomear_desiste_e_nao_deixa_temporaria(conn, tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         exportar_csv(conn, tmp_path, agora=AGORA)
     assert list(tmp_path.iterdir()) == []
+
+
+# --- Limpeza de cópias antigas "só de leitura" (08/12/2026) ----------------------------------------------------
+# No computador do dono, as cópias vindas do computador antigo tinham o atributo "só de leitura": o rmtree apagava
+# os CSV mas não a pasta (WinError 5), e cada gravação mostrava "a cópia de segurança falhou" sem ter falhado.
+
+def _copias_antigas(conn, pasta, n):
+    for i in range(n):
+        _alterar(conn, 1000 + i)
+        exportar_csv(conn, pasta, agora=AGORA + timedelta(minutes=i), manter=99)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="o atributo só de leitura do Windows não existe noutros sistemas")
+def test_limpeza_apaga_copias_so_de_leitura(conn, tmp_path):
+    _copias_antigas(conn, tmp_path, 3)
+    antiga = tmp_path / "2026-11-01_093000"
+    for f in antiga.iterdir():
+        os.chmod(f, stat.S_IREAD)
+    os.chmod(antiga, stat.S_IREAD)  # como a pasta do computador antigo
+    _alterar(conn, 1)
+    destino = exportar_csv(conn, tmp_path, agora=AGORA + timedelta(minutes=10), manter=3)
+    assert not antiga.exists()
+    assert len(backup.listar_copias(tmp_path)) == 3 and destino.is_dir()
+
+
+def test_pasta_que_nao_se_apaga_nao_trava_as_outras_e_a_copia_fica_feita(conn, tmp_path, monkeypatch):
+    _copias_antigas(conn, tmp_path, 4)  # 09:30, 09:31, 09:32, 09:33
+    apagar = backup._apagar_pasta
+
+    def presa(pasta):
+        if pasta.name == "2026-11-01_093000":
+            raise PermissionError(5, "Acesso negado", str(pasta))
+        apagar(pasta)
+
+    monkeypatch.setattr(backup, "_apagar_pasta", presa)
+    _alterar(conn, 1)
+    with pytest.raises(backup.LimpezaIncompleta) as info:
+        exportar_csv(conn, tmp_path, agora=AGORA + timedelta(minutes=10), manter=2)
+    aviso = info.value
+    assert aviso.pastas == ["2026-11-01_093000"] and "PermissionError" in aviso.erro
+    assert aviso.copia.name == "2026-11-01_094000"
+    assert {p.name for p in aviso.copia.iterdir()} == {f"{t}.csv" for t in TABELAS}  # cópia nova completa
+    # A seguinte (09:31) foi apagada na mesma; fica a presa, as 2 mais recentes e mais nenhuma.
+    assert [p.name for p in backup.listar_copias(tmp_path)] == [
+        "2026-11-01_093000", "2026-11-01_093300", "2026-11-01_094000"]
+
+
+def test_aviso_da_limpeza_nao_e_grave_e_o_da_copia_e(conn, monkeypatch, tmp_path):
+    from app import web
+
+    def limpeza(*_a, **_k):
+        raise backup.LimpezaIncompleta(tmp_path / "2026-12-08_124732", ["2026-10-21_200808"], "PermissionError: x")
+
+    monkeypatch.setattr(backup, "exportar_csv", limpeza)
+    aviso = web.backup_depois_de_mudar(conn)
+    assert not aviso.grave and "a cópia de segurança foi feita (2026-12-08_124732)" in aviso
+    assert "2026-10-21_200808" in aviso and "falhou" not in aviso
+
+    def falha(*_a, **_k):
+        raise OSError("disco cheio")
+
+    monkeypatch.setattr(backup, "exportar_csv", falha)
+    aviso = web.backup_depois_de_mudar(conn)
+    assert aviso.grave and "a cópia de segurança falhou (OSError: disco cheio)" in aviso

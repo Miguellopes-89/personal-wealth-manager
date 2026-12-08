@@ -47,3 +47,13 @@ def test_sair_nao_responde_a_get(cliente):
 def test_botao_existe_na_pagina_inicial_e_no_checkin(cliente):
     assert "/sair" in cliente.get("/").text
     assert 'action="/sair"' in cliente.get("/checkin?mes=2026-01").text
+
+
+def test_se_so_a_limpeza_falhar_fecha_na_mesma(cliente, monkeypatch, tmp_path):
+    def limpeza(*_a, **_k):
+        raise backup.LimpezaIncompleta(tmp_path / "2026-12-08_124732", ["2026-10-21_200808"], "PermissionError: x")
+
+    monkeypatch.setattr(backup, "exportar_csv", limpeza)
+    r = cliente.post("/sair")
+    assert r.status_code == 200 and "Cópia de segurança criada: 2026-12-08_124732" in r.text
+    assert cliente.chamadas == [1]

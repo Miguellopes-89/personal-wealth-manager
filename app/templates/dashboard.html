@@ -14,7 +14,7 @@
   <h1>Painel</h1>
   <p class="sub">Dados de {{ painel.mes|mes }}</p>
 </div>
-{% if aviso_backup %}<div class="banner erro">{{ aviso_backup }}</div>{% endif %}
+{% if aviso_backup %}<div class="banner{% if aviso_backup.grave %} erro{% endif %}">{{ aviso_backup }}</div>{% endif %}
 {% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
 {% if aviso_copia_externa %}<div class="banner">{{ aviso_copia_externa }}</div>{% endif %}
 {% if painel.desatualizado %}

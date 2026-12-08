@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import sqlite3
+import stat
 import time
 from datetime import datetime
 from pathlib import Path
@@ -35,6 +36,20 @@ TABELAS = (
 PADRAO_PASTA = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}$")
 _PADRAO_TEMPORARIA = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}\.tmp$")
 TENTATIVAS_RENOMEAR = 5  # o OneDrive (ou um antivírus) pode prender a pasta acabada de escrever
+
+
+class LimpezaIncompleta(Exception):
+    """A cópia nova foi feita, mas não foi possível apagar uma ou mais cópias antigas.
+
+    Não é uma falha da cópia: quem chama mostra um aviso brando e continua (no "Guardar e sair", fecha na mesma).
+    """
+
+    def __init__(self, copia: Path, pastas: list[str], erro: str):
+        self.copia, self.pastas, self.erro = copia, pastas, erro
+        super().__init__(
+            f"Cópia de segurança feita ({copia.name}), mas não foi possível apagar {len(pastas)} cópia(s) antiga(s) "
+            f"({', '.join(pastas)}): {erro}"
+        )
 
 
 def pasta_backup_por_defeito() -> Path:
@@ -116,23 +131,45 @@ def exportar_csv(
         shutil.rmtree(temporaria, ignore_errors=True)
         raise
 
-    _limpar_antigas(pasta_base, manter)
+    falhadas, erro = _limpar_antigas(pasta_base, manter)
+    if falhadas:
+        raise LimpezaIncompleta(destino, falhadas, erro)
     return destino
 
 
-def _limpar_antigas(pasta_base: Path, manter: int) -> None:
+def _tirar_so_leitura(funcao, caminho, _exc) -> None:
+    """Para o `rmtree`: no Windows uma pasta ou ficheiro "só de leitura" não se apaga (WinError 5). Tira o atributo
+    e tenta outra vez; se voltar a falhar, o erro sobe. Só é chamado dentro das pastas que a limpeza já ia apagar."""
+    os.chmod(caminho, stat.S_IWRITE)
+    funcao(caminho)
+
+
+def _apagar_pasta(pasta: Path) -> None:
+    shutil.rmtree(pasta, onexc=_tirar_so_leitura)
+
+
+def _limpar_antigas(pasta_base: Path, manter: int) -> tuple[list[str], str]:
     """Apaga só pastas com o padrão de nome das cópias; a última de cada mês fica sempre.
 
     Também apaga pastas .tmp órfãs (de uma cópia interrompida): nunca chegaram a ser cópias completas.
+    Uma pasta que não se consegue apagar não trava as outras: devolve os nomes que ficaram e o primeiro erro.
     """
+    falhadas: list[str] = []
+    primeiro_erro = ""
     for orfa in pasta_base.iterdir():
         if orfa.is_dir() and _PADRAO_TEMPORARIA.match(orfa.name):
             shutil.rmtree(orfa, ignore_errors=True)
     copias = listar_copias(pasta_base)
     protegidas = {p.name[:7]: p for p in copias}.values()  # ordenadas: fica a mais recente de cada mês
     for antiga in copias[:-manter]:
-        if antiga not in protegidas:
-            shutil.rmtree(antiga)
+        if antiga in protegidas:
+            continue
+        try:
+            _apagar_pasta(antiga)
+        except OSError as exc:
+            falhadas.append(antiga.name)
+            primeiro_erro = primeiro_erro or f"{type(exc).__name__}: {exc}"
+    return falhadas, primeiro_erro
 
 
 def main() -> int:
@@ -143,6 +180,9 @@ def main() -> int:
     conn = db.connect()
     try:
         destino = exportar_csv(conn, pasta_backup_por_defeito())
+    except LimpezaIncompleta as aviso:
+        print(f"Aviso: {aviso}")
+        destino = aviso.copia
     finally:
         conn.close()
     print(f"Cópia de segurança guardada em {destino}")

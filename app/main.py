@@ -121,7 +121,10 @@ def sair(request: Request, tarefas: BackgroundTasks):
     try:
         conn = db.connect()
         try:
-            copia = backup.exportar_csv(conn, backup.pasta_backup_por_defeito())
+            try:
+                copia = backup.exportar_csv(conn, backup.pasta_backup_por_defeito())
+            except backup.LimpezaIncompleta as aviso:  # a cópia foi feita: fecha na mesma
+                copia = aviso.copia
         finally:
             conn.close()
     except Exception as exc:
@@ -277,13 +280,8 @@ async def checkin_gravar(request: Request):
             )
             return templates.TemplateResponse(request, "checkin.html", contexto, status_code=422)
         contexto = _contexto(conn, mes, data, resultado=resultado)
-        try:  # os dados já estão gravados: uma cópia falhada avisa, não desfaz
-            backup.exportar_csv(conn, backup.pasta_backup_por_defeito())
-        except Exception as exc:
-            contexto["aviso_backup"] = (
-                f"Gravado, mas a cópia de segurança falhou ({type(exc).__name__}: {exc}). "
-                "Carrega em Guardar e sair para tentar outra vez."
-            )
+        # os dados já estão gravados: uma cópia falhada avisa, não desfaz
+        contexto["aviso_backup"] = _backup_depois_de_mudar(conn)
     finally:
         conn.close()
     return templates.TemplateResponse(request, "checkin.html", contexto)

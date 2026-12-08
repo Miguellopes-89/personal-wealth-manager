@@ -4,7 +4,7 @@
 <div class="cabecalho"><h1>Certificados de Aforro</h1></div>
 
 {% if erro_geral %}<div class="banner erro">{{ erro_geral }}</div>{% endif %}
-{% if aviso_backup %}<div class="banner erro">{{ aviso_backup }}</div>{% endif %}
+{% if aviso_backup %}<div class="banner{% if aviso_backup.grave %} erro{% endif %}">{{ aviso_backup }}</div>{% endif %}
 {% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
 
 <p class="sub notas">Escreve cada subscrição tal como aparece no extrato da conta aforro (detalhe de saldos): data de

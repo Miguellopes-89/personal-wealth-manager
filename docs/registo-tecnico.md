@@ -21,6 +21,39 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 08/12/2026 (continuação) — limpeza de cópias "só de leitura"
+Esquema **v10** (sem mudança) · 774 testes (770 + 4), corridos pelo Claude num venv à parte (Windows)
+
+**Problema (visto no ecrã do dono ao gravar o extrato):** "Gravado, mas a cópia de segurança falhou (PermissionError:
+[WinError 5] Acesso negado: '…\backup\2026-10-21_200808')". A cópia nova estava feita e completa. Falhava a
+limpeza das antigas (37 cópias > 30): as 15 cópias de 21/10 a 01/11 têm o atributo "só de leitura" do Windows (vieram
+do computador antigo; as feitas neste não o têm). O `shutil.rmtree` apaga os CSV mas não consegue apagar a pasta, e a
+exceção subia de `exportar_csv` como se a cópia tivesse falhado. Reproduzido com uma pasta temporária.
+
+**Correção (`app/backup.py`):**
+- `_apagar_pasta` usa `rmtree(..., onexc=_tirar_so_leitura)`: tira o atributo (`os.chmod(S_IWRITE)`) e tenta outra vez.
+  Só atua dentro das pastas que a limpeza já ia apagar (padrão de nome das cópias, fora da última de cada mês).
+- `_limpar_antigas` continua quando uma pasta falha e devolve as que ficaram. `exportar_csv` levanta então
+  `LimpezaIncompleta` (com `copia`, `pastas` e `erro`), **depois** de a cópia nova estar completa.
+- `web.backup_depois_de_mudar` devolve um `AvisoCopia` (texto com `grave`): limpeza falhada → aviso amarelo
+  "a cópia de segurança foi feita…, mas não foi possível apagar N cópia(s) antiga(s)"; cópia falhada → vermelho, como
+  antes. Os oito ecrãs escolhem a cor por `aviso_backup.grave`. O check-in passou a usar o mesmo helper (o texto era
+  igual). `/sair` e `python -m app.backup` tratam `LimpezaIncompleta` como cópia feita (a app fecha na mesma).
+
+**Efeito na primeira cópia depois do `git pull`:** a app apaga as cópias a mais pela regra de sempre (30 mais
+recentes + última de cada mês): com 38 cópias, as 8 mais antigas (de 21/10 às 20:08 a 22/10 às 12:30, incluindo a
+pasta vazia). As outras sete "só de leitura" saem uma a uma nas cópias seguintes.
+
+**Testes:** `tests/test_backup.py` (+3: cópia só de leitura apagada, só no Windows; pasta presa não trava as outras e
+a cópia fica completa; gravidade dos dois avisos), `tests/test_sair.py` (+1: limpeza falhada fecha na mesma).
+
+**Ficheiros:** `app/backup.py`, `app/web.py`, `app/main.py`, `app/templates/{aforro,checkin,dashboard,extrato,fiscal,
+indices,ips,plataformas}.html`, `tests/test_backup.py`, `tests/test_sair.py`.
+
+**Por confirmar:** `pytest -q` no Windows do dono; na próxima gravação, nenhum aviso e 30 cópias em `backup\`.
+
+---
+
 ## Sessão 08/12/2026 — extrato-fase-2-importacao-v10-pwm
 Esquema **v10** · 770 testes (721 + 49), corridos pelo Claude num venv à parte (Windows, Python 3.14.6)
 
