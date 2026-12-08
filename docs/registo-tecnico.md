@@ -20,6 +20,46 @@ Versão atual do esquema da base: **9** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 08/12/2026 — extrato-fase-1-leitura-xls-pwm
+Esquema **v9** (sem mudança) · 721 testes (658 + 63), corridos no Windows (Python 3.14.6) num venv à parte com o `xlrd`
+
+**Objetivo:** fase 1 de `docs/especificacao-extratos.md` (secção 13): ler o `.xls` do banco da Conta Principal. Sem
+base, sem ecrã: isso é a fase 2.
+
+**`app/extrato.py` (novo):**
+- `ler_xls(bytes) -> linhas`: fina, abre em memória com `xlrd` 2.x (nada em disco), procura a folha
+  "Saldos e movimentos" sem acentos nem maiúsculas, e devolve as linhas. Avisos do `xlrd` vão para um buffer
+  descartado. Qualquer erro de leitura (xlsx, HTML, ficheiro truncado) vira `ErroExtrato` com mensagem clara.
+- `interpretar(linhas) -> Extrato`: encontra o cabeçalho pela linha que começa por "Data Operação" (não por uma linha
+  fixa), exige exatamente as 5 colunas, converte datas DD-MM-AAAA para AAAA-MM-DD, montante e saldo para cêntimos
+  por `Decimal(repr(x))` (o número que o banco escreveu, sem erro de float), inverte para ordem cronológica e
+  valida o saldo corrido (`saldo_anterior + montante = saldo`). Linhas vazias ignoradas.
+- Recusa o ficheiro inteiro (`ErroExtrato`, subclasse de `ValueError`): cabeçalho ou colunas diferentes, data
+  inválida (incluindo datas do Excel em número, que o banco não usa), montante/saldo não numéricos, coluna a mais
+  preenchida, nenhum movimento, saldo corrido inconsistente (apanha também ordem trocada e linha em falta).
+- `Extrato`: `data_geracao` (linha 1 por extenso → AAAA-MM-DD; `None` se não for reconhecível; a fase 2 trata esse
+  caso como mês não completo), `movimentos`, `data_min`, `data_max`, `saldo_inicial_cent`, `saldo_final_cent`.
+  `Movimento.mes` = mês civil da Data Operação.
+- **Titular (linha 2):** `interpretar` só olha para a linha 1 e para as linhas a partir do cabeçalho; o nome nunca
+  entra no `Extrato` nem nas mensagens de erro (há testes para as duas coisas).
+- `normalizar(texto)`: minúsculas, sem acentos, espaços colapsados; será usada pelas regras na fase 3.
+
+**Testes:** `tests/test_extrato.py` (63), quase todos sobre `interpretar` com linhas fictícias. Para `ler_xls`,
+`tests/dados/extrato_ficticio.xls` (7 movimentos inventados, formato CDFV2 como o do banco) e
+`tests/dados/extrato_outra_folha.xls`, gerados por `tests/dados/gerar_extrato_ficticio.py` com `xlwt`
+(`xlwt` só serve para refazer estes ficheiros; **não** é dependência da app nem dos testes).
+
+**Dependência nova:** `xlrd==2.0.2` em `requirements.txt` (linha acrescentada à mão em vez de `pip freeze`, para
+não arrastar o `xlwt` do venv de trabalho).
+
+**Ficheiros:** `app/extrato.py`, `tests/test_extrato.py`, `tests/dados/*` (novos); `requirements.txt`, `CLAUDE.md`
+(mapa do código).
+
+**Por confirmar:** `pip install -r requirements.txt` e `pytest -q` no venv do Windows do dono; leitura do extrato real
+de outubro (só na fase 2, com o ecrã de carregar).
+
+---
+
 ## Sessão 07/12/2026 — ips-classes-e-visao-fiscal-pwm
 Esquema **v9** · 658 testes (606 + 52), corridos no Windows (Python 3.14.6)
 

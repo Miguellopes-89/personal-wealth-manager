@@ -73,6 +73,7 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 - `app/aforro.py` — Certificados de Aforro: subscrições e simulação do valor no vencimento (cenários de taxa).
 - `app/ips.py` — IPS mínimo (textos e alvos por classe), composição de cada plataforma por classe de ativo e alocação (v9).
 - `app/fiscal.py` — custo de aquisição, ganho latente e imposto latente por plataforma (v9).
+- `app/extrato.py` — extrato da Conta Principal: leitura do `.xls` do banco (`ler_xls`, `interpretar`); ver `docs/especificacao-extratos.md`.
 - `app/web.py` — templates, filtros e cópia depois de gravar, partilhados por `main.py` e pelos ecrãs em `app/rotas_*.py`
   (ecrãs novos vão para um `rotas_<ecrã>.py` com `APIRouter`, para o `main.py` não crescer mais).
 - `app/backup.py` / `app/restauro.py` — cópias CSV com data e hora, e restauro.
