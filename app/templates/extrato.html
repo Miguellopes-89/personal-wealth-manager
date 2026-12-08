@@ -47,6 +47,96 @@
 </section>
 {% endif %}
 
+{% if mes_escolhido %}
+{% set r = resumo %}
+<h2 id="resumo">Resumo do mês</h2>
+<nav class="meses-revisao" aria-label="Escolher o mês">
+  {% for m in meses_resumo %}
+  <a href="/extrato?mes={{ m }}#resumo"{% if m == mes_escolhido %} aria-current="page"{% endif %}>{{ m|mes }}</a>
+  {% endfor %}
+</nav>
+{% if not r.completo %}<div class="banner">{{ r.mes|mes }} ainda é um mês <strong>parcial</strong>: falta um extrato
+  gerado depois de {{ r.mes|mes }} acabar. Não entra nas médias.</div>{% endif %}
+{% if r.pendentes %}<div class="banner">{{ r.pendentes }} movimento(s) por classificar ({{ r.pendentes_cent|eur }})
+  não entram nestas contas. <a href="/extrato/revisao?mes={{ r.mes }}">Rever</a></div>{% endif %}
+<section class="caixa" aria-label="Resumo de {{ r.mes|mes }}">
+  <div class="resumo-fiscal">
+    <div><span class="sub">Receitas</span><strong>{{ r.receitas_cent|eur }}</strong></div>
+    <div><span class="sub">Despesas</span><strong>{{ r.despesas_cent|eur }}</strong></div>
+    <div><span class="sub">Receitas − despesas</span><strong class="{{ 'pos' if r.sobra_cent > 0 else ('neg' if r.sobra_cent < 0 else '') }}">{{ r.sobra_cent|eur }}</strong></div>
+    <div><span class="sub">Taxa de poupança</span><strong>{{ r.taxa_texto }}</strong></div>
+    <div><span class="sub">Para poupança e investimento</span><strong>{{ r.poupanca_cent|eur }}</strong></div>
+    <div><span class="sub">Variação do saldo da conta</span><strong>{{ r.total_cent|eur }}</strong></div>
+  </div>
+  <p class="sub">Taxa de poupança = (receitas − despesas) ÷ receitas. As prestações dos créditos contam, por agora,
+    inteiras como despesa: a parte de capital amortizado ainda não é separada dos juros.</p>
+  {% if r.internos %}
+  <h3>Movimentos internos <span class="sub">(saldo líquido; não são receita, despesa nem poupança)</span></h3>
+  <table class="tabela-aforro">
+    {% for i in r.internos %}
+    <tr><th>{{ i.grupo }} › {{ i.nome }}</th><td class="num">{{ i.liquido_cent|eur }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</section>
+
+{% set d = despesa %}
+<h2>Despesa por categoria</h2>
+{% if d.grupos %}
+<div class="tabela">
+<table class="tabela-despesa">
+  <thead><tr>
+    <th>Categoria</th><th class="num">{{ d.mes|mes }}</th><th class="num col-anterior">{{ d.anterior|mes }}</th>
+    <th class="num">Média</th><th class="num">Diferença</th>
+  </tr></thead>
+  {% macro linha(l, classe='') %}
+    <tr class="{{ classe }}">
+      <th scope="row">{{ l.nome }}</th>
+      <td class="num">{{ l.mes_cent|eur }}</td>
+      <td class="num col-anterior">{{ l.anterior_cent|eur }}</td>
+      <td class="num">{% if l.media_cent is none %}—{% else %}{{ l.media_cent|eur }}{% endif %}</td>
+      <td class="num">{% set dif = l.diferenca_cent %}{% if dif is none %}—{% else %}<span class="{{ 'neg' if dif > 0 else ('pos' if dif < 0 else '') }}">{{ '+' if dif > 0 }}{{ dif|eur }}</span>{% endif %}</td>
+    </tr>
+  {% endmacro %}
+  {% for g in d.grupos %}
+  <tbody>
+    {{ linha(g.total, 'grupo') }}
+    {% for c in g.categorias %}{{ linha(c, 'categoria') }}{% endfor %}
+  </tbody>
+  {% endfor %}
+  <tfoot>{{ linha(d.total, 'total') }}</tfoot>
+</table>
+</div>
+<p class="sub">{% if d.meses_media %}Média dos {{ d.meses_media|length }} mês(es) completo(s) antes de {{ d.mes|mes }}
+  ({{ d.meses_media[0]|mes }}{% if d.meses_media|length > 1 %} a {{ d.meses_media[-1]|mes }}{% endif %}){% if d.meses_media|length < 6 %}:
+  ainda não há 6 meses completos{% endif %}.{% else %}Ainda não há meses completos antes de {{ d.mes|mes }}
+  para calcular a média.{% endif %} Diferença = {{ d.mes|mes }} − média: a vermelho gastou mais do que costuma.</p>
+{% else %}
+<p class="sub">Sem despesas classificadas em {{ d.mes|mes }} nem em {{ d.anterior|mes }}.</p>
+{% endif %}
+
+<h2>Evolução mensal</h2>
+<section class="caixa">
+  <div class="moldura moldura-crescimento"><canvas id="graf-extrato" aria-label="Receitas, despesas e poupança por mês"></canvas></div>
+</section>
+<div class="tabela">
+<table class="tabela-evolucao">
+  <thead><tr><th>Mês</th><th class="num">Receitas</th><th class="num">Despesas</th><th class="num col-poupanca">Poupança</th><th class="num">Taxa</th></tr></thead>
+  <tbody>
+  {% for e in evolucao|reverse %}
+    <tr>
+      <td><a href="/extrato?mes={{ e.mes }}#resumo">{{ e.mes|mes }}</a>{% if not e.completo %} <span class="sub">parcial</span>{% endif %}</td>
+      <td class="num">{{ e.receitas_cent|eur }}</td>
+      <td class="num">{{ e.despesas_cent|eur }}</td>
+      <td class="num col-poupanca">{{ e.poupanca_cent|eur }}</td>
+      <td class="num">{{ e.taxa_texto }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+
 {% if meses %}
 <h2>Classificação</h2>
 <div class="tabela">
@@ -97,4 +187,46 @@
   </tbody>
 </table>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if mes_escolhido %}
+<script src="/static/vendor/chart.umd.js"></script>
+<script>
+(function () {
+  const canvas = document.getElementById('graf-extrato');
+  if (typeof Chart === 'undefined') {
+    canvas.parentElement.innerHTML = '<p class="sub aviso">Biblioteca de gráficos em falta (app/static/vendor/chart.umd.js).</p>';
+    return;
+  }
+  const dados = {{ grafico|tojson }};
+  const fmt = casas => new Intl.NumberFormat('de-DE', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+  const eur = cent => fmt(2).format(cent / 100) + ' €';
+  Chart.defaults.font.family = '"Plex", system-ui, sans-serif';
+  Chart.defaults.color = '#616b7a';
+  const rotulos = dados.meses.map((m, i) => m.slice(5) + '-' + m.slice(0, 4) + (dados.completo[i] ? '' : ' (parcial)'));
+  const serie = (label, valores, cor) => ({ label, data: valores, backgroundColor: cor, borderRadius: 3 });
+  new Chart(canvas, {
+    type: 'bar',
+    data: { labels: rotulos, datasets: [
+      serie('Receitas', dados.receitas_cent, '#7fb069'),
+      serie('Despesas', dados.despesas_cent, '#b23b2e'),
+      serie('Poupança e investimento', dados.poupanca_cent, '#1e5a6e')
+    ] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: { grid: { display: false } },
+        y: { border: { display: false }, grid: { color: '#e2e6eb' }, ticks: { callback: v => fmt(0).format(v / 100) + ' €' } }
+      },
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 3 } },
+        tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + eur(ctx.parsed.y) } }
+      }
+    }
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

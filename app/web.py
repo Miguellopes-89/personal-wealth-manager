@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
 
-from app import aforro, backup, calc, ips
+from app import aforro, backup, calc, extrato_resumo, ips
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters["eur"] = calc.formatar_euros
@@ -30,6 +30,7 @@ templates.env.filters["inteiro"] = lambda n: f"{n:,}".replace(",", ".")
 templates.env.filters["vu"] = aforro.vu_para_texto
 templates.env.filters["taxa"] = aforro.taxa_para_texto
 templates.env.filters["peso"] = ips.peso_para_texto
+templates.env.filters["percentagem"] = extrato_resumo.percentagem_texto
 
 
 class AvisoCopia(str):

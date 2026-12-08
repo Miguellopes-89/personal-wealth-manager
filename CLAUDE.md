@@ -79,6 +79,8 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 - `app/classificacao.py` — extrato, fase 3: categorias editáveis (Tipo › Grupo › Categoria; "Amortização de capital"
   protegida), regras (padrão normalizado, prioridade, só pendentes, nunca os manuais) e revisão (`classificar`, tudo ou
   nada); ecrãs `/extrato/categorias`, `/extrato/regras` e `/extrato/revisao` em `app/rotas_classificacao.py`.
+- `app/extrato_resumo.py` — extrato, fase 4 (só leitura): meses completos, resumo do mês e taxa de poupança,
+  despesa por categoria (mês anterior e média de até 6 meses completos) e evolução; ecrã em `/extrato?mes=AAAA-MM`.
 - `app/web.py` — templates, filtros e cópia depois de gravar, partilhados por `main.py` e pelos ecrãs em `app/rotas_*.py`
   (ecrãs novos vão para um `rotas_<ecrã>.py` com `APIRouter`, para o `main.py` não crescer mais).
 - `app/backup.py` / `app/restauro.py` — cópias CSV com data e hora, e restauro.

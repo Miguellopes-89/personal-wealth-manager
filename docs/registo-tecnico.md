@@ -21,6 +21,53 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 08/12/2026 — extrato-fase-4-resumo-despesa-por-categoria-pwm
+Esquema **v10** (sem mudança) · 861 testes (833 + 28), corridos pelo Claude num venv à parte (Windows, Python 3.14)
+
+**Objetivo:** fase 4 de `docs/especificacao-extratos.md`: resumo do mês, despesa por categoria com comparação e
+evolução mensal. Só leitura: **sem migração**.
+
+**`app/extrato_resumo.py` (novo, lógica sem web):**
+- **Mês completo** (`meses_completos`): há um extrato com data de geração **depois** do último dia do mês (gerado no
+  próprio dia 30/31 ainda não conta). Só meses com movimentos.
+- **Resumo** (`resumo_mes`, `ResumoMes`): receitas = soma das entradas das categorias de receita; despesas e poupança
+  = o que saiu (positivo), com estornos e levantamentos a abater; internos e por classificar à parte, com sinal.
+  `taxa_poupanca = (receitas − despesas) ÷ receitas` em `Fraction`, `None` sem receitas; `percentagem_texto` arredonda
+  a uma casa só na apresentação (metades para longe do zero, `arredondar`). Detalhe dos internos por categoria (saldo
+  líquido; cobre o D1 sem depender do nome da categoria). Garantia testada: receitas − despesas − poupança + internos +
+  pendentes = soma dos montantes do mês = variação do saldo da conta.
+- **Despesa por categoria** (`despesa_por_categoria`): por grupo e categoria (só despesas), mês, mês anterior, média e
+  diferença (mês − média). A média usa **até 6 meses completos antes do mês escolhido** (o próprio mês fica de fora);
+  um mês sem despesa numa categoria conta como zero; arredondada ao cêntimo no fim. Sem meses completos antes: sem
+  média ("—"). Categorias inativas contam na mesma (os movimentos existem).
+- **Evolução** (`evolucao`, `dados_grafico`): um resumo por mês, com a marca "parcial".
+- **Mês por defeito:** o último completo; sem nenhum, o mais recente.
+
+**Ecrã `/extrato?mes=AAAA-MM`** (`rotas_extrato._resumo`, `extrato.html`): seletor de meses (links, sem JavaScript);
+avisos de mês parcial e de pendentes (com link para a revisão); caixa do resumo; tabela da despesa por categoria
+(grupo em negrito, diferença a vermelho quando gastou mais do que a média); gráfico de barras (Chart.js local) e tabela
+da evolução. Um mês inválido ou sem movimentos no endereço cai no mês por defeito. Filtro novo `percentagem` em
+`web.py`. A 420 px esconde-se a coluna "mês anterior" da despesa e a "Poupança" da evolução (está no gráfico).
+
+**Decisão provisória (até à fase 5):** as prestações dos créditos contam **inteiras como despesa**; o ecrã diz que o
+capital amortizado ainda não é separado. A fase 5 separa juros/capital com o check-in de M+1.
+
+**Testes:** `tests/test_extrato_resumo.py` (28: datas e arredondamentos, mês completo na fronteira, resumo de um mês
+calculado à mão, nenhum cêntimo perdido, estornos, taxa negativa e sem receitas, médias com 0, 1, 2 e no máximo 6
+meses, soma das categorias = despesa do mês, ecrã com mês por defeito, pendentes, internos, parcial, meses inválidos).
+
+**Verificado:** 861 testes; no browser, base temporária com movimentos fictícios: 1280 e 420 px sem scroll horizontal,
+gráfico desenhado, sem erros de JavaScript.
+
+**Por confirmar:** `pytest -q` no venv do Windows do dono; os números com os extratos reais de outubro e novembro
+(depois de classificados). O primeiro mês carregado pode começar a meio (o extrato não cobre o dia 1): a regra da
+especificação considera-o completo na mesma; confirmar no ecrã se outubro de 2026 começa no dia 1.
+
+**Ficheiros:** novos `app/extrato_resumo.py`, `tests/test_extrato_resumo.py`; alterados `app/rotas_extrato.py`,
+`app/web.py`, `app/templates/extrato.html`, `app/static/css/pwm.css`, `CLAUDE.md` (mapa do código), este registo.
+
+---
+
 ## Sessão 08/12/2026 — extrato-fase-3-categorias-regras-revisao-pwm
 Esquema **v10** (sem mudança) · 833 testes (774 + 59), corridos pelo Claude num venv à parte (Windows, Python 3.14.6)
 

@@ -308,3 +308,14 @@ form.regra .fim { flex-wrap: wrap; }
   .mov-topo { grid-template-columns: minmax(0, 1fr) auto; }
   .mov-topo .sub { grid-column: 1 / -1; }
 }
+/* Extrato, fase 4: despesa por categoria (grupo em destaque, categorias recuadas) */
+.tabela-despesa th[scope=row] { font-weight: 400; text-align: left; }
+.tabela-despesa tr.grupo th, .tabela-despesa tr.grupo td { font-weight: 600; }
+.tabela-despesa tr.categoria th { padding-left: 1.75rem; }
+.tabela-despesa tfoot th, .tabela-despesa tfoot td { font-weight: 600; }
+@media (max-width: 600px) {
+  .tabela-despesa .col-anterior { display: none; }
+  .tabela-despesa tr.categoria th { padding-left: 1rem; }
+  .tabela-evolucao .col-poupanca { display: none; }
+}
+.tabela-evolucao td, .tabela-despesa td { white-space: nowrap; }

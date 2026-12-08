@@ -10,27 +10,47 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from starlette.datastructures import UploadFile
 
-from app import classificacao, db, extrato
+from app import classificacao, db, extrato, extrato_resumo
 from app.web import backup_depois_de_mudar, templates
 
 router = APIRouter()
 
 
-def _ecra(request: Request, conn, *, previa=None, dados_json=None, msg=None, erro=None, aviso_backup=None,
-          status_code=200):
+def _ecra(request: Request, conn, *, mes=None, previa=None, dados_json=None, msg=None, erro=None,
+          aviso_backup=None, status_code=200):
     contexto = {
         "importacoes": extrato.importacoes(conn), "meses": classificacao.meses(conn), "previa": previa,
         "dados_json": dados_json, "msg": msg,
         "erro": erro, "aviso_backup": aviso_backup, "tamanho_maximo_mb": extrato.TAMANHO_MAXIMO // (1024 * 1024),
     }
+    contexto.update(_resumo(conn, mes))
     return templates.TemplateResponse(request, "extrato.html", contexto, status_code=status_code)
 
 
+def _resumo(conn, mes: str | None) -> dict:
+    """Fase 4: resumo do mês escolhido (por defeito o último completo), despesa por categoria e evolução.
+    Um mês sem movimentos, ou mal escrito, no endereço cai no mês por defeito."""
+    lista = extrato_resumo.meses(conn)
+    if mes not in lista:
+        mes = extrato_resumo.mes_por_defeito(conn)
+    if mes is None:
+        return {"mes_escolhido": None}
+    evolucao = extrato_resumo.evolucao(conn)
+    return {
+        "mes_escolhido": mes,
+        "meses_resumo": list(reversed(lista)),
+        "resumo": extrato_resumo.resumo_mes(conn, mes),
+        "despesa": extrato_resumo.despesa_por_categoria(conn, mes),
+        "evolucao": evolucao,
+        "grafico": extrato_resumo.dados_grafico(evolucao),
+    }
+
+
 @router.get("/extrato", response_class=HTMLResponse)
-def extrato_ver(request: Request):
+def extrato_ver(request: Request, mes: str | None = None):
     conn = db.connect()
     try:
-        return _ecra(request, conn)
+        return _ecra(request, conn, mes=mes)
     finally:
         conn.close()
 
