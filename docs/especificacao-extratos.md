@@ -38,17 +38,22 @@ movimentos internos), aprende com as correções e mostra:
 | Vistas | Resumo do mês, despesa por categoria com comparação, evolução mensal |
 | Conferência | Conferir os movimentos para as plataformas com os aportes do check-in (mostrar diferenças, nunca alterar o check-in) |
 
-## 3. Pressupostos (o dono não respondeu; confirmar com ele antes de os tornar definitivos)
+## 3. Decisões confirmadas depois da entrevista (08/12/2026)
 
-- **P1. Pares "depósito em numerário + débito de taxas" do trabalho** (ex.: depósito de 75 € e, no mesmo dia, débito de
-  76 € com um descritivo de taxas): tratados como **despesas do trabalho a reembolsar**, um movimento interno que
-  não conta como receita nem como despesa. Há uma categoria própria e a classificação é feita na revisão.
-- **P2. Conferência com o check-in:** por **rota** (secção 8). Os destinos diretos conferem-se por plataforma; o que
-  passa por uma conta intermédia confere-se pelo total da rota. Não exige dividir movimentos.
-- **P3. Ficheiro original:** a app **não guarda cópia** do Excel. Lê-o, grava os movimentos e esquece o ficheiro.
-- **P4. Cópias de segurança e pen:** os movimentos entram nas cópias CSV e na pen como as outras tabelas (perdê-los
-  seria pior). A pen **não tem cifra**: passa a ter o detalhe de cada compra. O dono vai decidir à parte (BitLocker
-  To Go na pen não mexe no código). **Nada a fazer no código por agora.**
+- **D1. Numerário recebido no trabalho e entregue ao empregador:** um titular recebe dinheiro em numerário no
+  trabalho, deposita-o na Conta Principal ("Depósito <Local>") e transfere-o para o empregador (débito com descritivo
+  de taxas, ex.: "Ap Fees …"). **Não é dinheiro do casal:** as duas pernas são movimentos internos (categoria
+  Trabalho › Despesas a reembolsar) e não contam como receita, despesa nem poupança. As pernas nem sempre têm o mesmo
+  valor nem o mesmo dia (diferenças de 1-2 € e débitos sem depósito no mesmo mês). O resumo do mês mostra o
+  **saldo líquido** desta categoria como informação, sem o somar às despesas.
+- **D2. Conferência com o check-in:** por **rota** (secção 8), confirmado. Os destinos diretos conferem-se por
+  plataforma; o que passa por uma conta intermédia confere-se pelo total da rota. Não exige dividir movimentos.
+- **D3. Ficheiro original:** a app **não guarda cópia** do Excel. O dono guarda os ficheiros em `data/extratos/`
+  (já no `.gitignore`, fora das cópias de segurança). A app não lê essa pasta sozinha: o ficheiro escolhe-se no
+  carregamento.
+- **D4. Cópias de segurança e pen (por decidir mais tarde):** os movimentos entram nas cópias CSV e na pen como as
+  outras tabelas. A pen **não tem cifra** e passa a ter o detalhe de cada compra. **Nada a fazer no código por agora.**
+- **D5. Veículos:** o carro **não entra no património**; só a dívida do crédito automóvel (plataforma de Créditos).
 
 ## 4. O ficheiro do banco (estrutura lida num extrato real a 08/12/2026)
 
@@ -119,7 +124,7 @@ reordenar dentro do grupo). Não se apaga uma categoria com movimentos ou regras
 **Movimentos internos** (não contam como receita, despesa nem poupança)
 - Contas próprias › Para ActivoBank · Para Revolut · De outras contas próprias
 - Numerário › Levantamento para casa · Depósito de numerário
-- Trabalho › Despesas a reembolsar (pressuposto P1)
+- Trabalho › Despesas a reembolsar (D1)
 
 Notas:
 - "Prestação crédito habitação", "Prestação crédito automóvel" e "Seguro multifunções" (o financiamento do seguro
@@ -135,7 +140,7 @@ Notas:
 **Fluxo no ecrã `/extrato`** (novo `app/rotas_extrato.py` com `APIRouter`, lógica em `app/extrato.py`; o `main.py`
 não cresce):
 1. Escolher o ficheiro e "Carregar" (upload `multipart`, já suportado por `python-multipart`). Tamanho máximo
-   razoável (ex.: 2 MB); extensão `.xls`; ler em memória, **não gravar o ficheiro em disco** (P3).
+   razoável (ex.: 2 MB); extensão `.xls`; ler em memória, **não gravar o ficheiro em disco** (D3).
 2. Pré-visualização: período (primeira e última Data Operação), n.º de linhas, **novas vs já existentes**,
    verificação do saldo corrido. Botão "Gravar" (tudo-ou-nada, como o check-in).
 3. Depois de gravar: aplicar as regras aos novos e abrir a **revisão** dos pendentes.
@@ -188,7 +193,7 @@ guardado negativo), aporte = prestação, ganho = −juros. O extrato não traz 
   poupança). Escrever isto no ecrã como nota.
 - Validar a soma: se `|juros|` for maior do que a prestação, ou negativo, mostrar aviso (dados do check-in errados).
 
-## 8. Conferência com o check-in (pressuposto P2)
+## 8. Conferência com o check-in (D2)
 
 **Rota:** caminho do dinheiro desde a Conta Principal até às plataformas. Configurável numa tabela (não fixo no
 código). Fluxo real descrito pelo dono:
@@ -262,10 +267,9 @@ só na apresentação.
 
 ## 12. O que o dono faz na app (sem código), antes ou durante a construção
 
-1. `/plataformas`: renomear "Bondora Go & Grow" para **"Go & Grow | Bondora"** e "PPR Golden SGF Stoik" para
-   **"PPR SGF Stoik"** (renomear não mexe no histórico).
-2. `/plataformas`: criar **"Crédito automóvel"** (categoria Créditos, plano mensal = prestação; dados no
-   `estado-projeto.md`).
+1. ~~Renomear "Bondora Go & Grow" para "Go & Grow | Bondora" e "PPR Golden SGF Stoik" para "PPR SGF Stoik"~~
+   feito a 08/12.
+2. ~~Criar "Crédito automóvel" em Créditos~~ feito a 08/12 (o primeiro saldo entra no check-in de 01/01/2027).
 3. Depois da construção: carregar os extratos de outubro e novembro de 2026, classificar os pendentes (as regras
    nascem aqui), ligar as rotas e conferir com os check-ins de 11-2026 e 12-2026.
 
