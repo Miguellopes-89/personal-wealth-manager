@@ -1,11 +1,15 @@
 {% extends "base.html" %}
 {% block titulo %}Extrato{% endblock %}
 {% block conteudo %}
-<div class="cabecalho"><h1>Extrato da Conta Principal</h1></div>
+<div class="cabecalho">
+  <h1>Extrato da Conta Principal</h1>
+  <p class="sub"><a href="/extrato/revisao">Revisão</a> · <a href="/extrato/regras">Regras</a> · <a href="/extrato/categorias">Categorias</a></p>
+</div>
 
 {% if erro %}<div class="banner erro">{{ erro }}</div>{% endif %}
 {% if aviso_backup %}<div class="banner{% if aviso_backup.grave %} erro{% endif %}">{{ aviso_backup }}</div>{% endif %}
-{% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
+{% if msg %}<div class="banner ok">{{ msg }}{% if meses|sum(attribute='pendentes') %}
+  <a href="/extrato/revisao">Rever os por classificar</a>{% endif %}</div>{% endif %}
 
 {% if previa %}
 {% set p = previa %}
@@ -41,6 +45,27 @@
     <p class="sub">Grava tudo ou nada. Os movimentos já gravados ficam como estão.</p>
   </form>
 </section>
+{% endif %}
+
+{% if meses %}
+<h2>Classificação</h2>
+<div class="tabela">
+<table>
+  <thead><tr><th>Mês</th><th class="num">Movimentos</th><th class="num">Por classificar</th><th></th></tr></thead>
+  <tbody>
+  {% for m in meses %}
+    <tr>
+      <td>{{ m.mes|mes }}</td>
+      <td class="num">{{ m.movimentos }}</td>
+      <td class="num">{{ m.pendentes }}</td>
+      <td><a href="/extrato/revisao?mes={{ m.mes }}{% if not m.pendentes %}&amp;todos=1{% endif %}">{% if m.pendentes %}Rever{% else %}Ver{% endif %}</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="sub">Um movimento por classificar não entra nas contas do mês. As regras classificam sozinhas os movimentos que
+  reconhecem, também nos próximos extratos.</p>
 {% endif %}
 
 <h2>Carregar extrato</h2>

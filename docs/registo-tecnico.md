@@ -21,6 +21,68 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 08/12/2026 — extrato-fase-3-categorias-regras-revisao-pwm
+Esquema **v10** (sem mudança) · 833 testes (774 + 59), corridos pelo Claude num venv à parte (Windows, Python 3.14.6)
+
+**Objetivo:** fase 3 de `docs/especificacao-extratos.md`: categorias editáveis, regras e revisão dos movimentos por
+classificar. As tabelas já vinham da v10: **sem migração**.
+
+**`app/classificacao.py` (novo, lógica sem web):**
+- **Categorias:** árvore Tipo › Grupo › Categoria (`arvore`, `categorias`); criar, renomear, subir/descer e apagar
+  grupos (só vazios); criar categorias, editar (nome, grupo de qualquer tipo, plataforma ligada, ativa), subir/descer e
+  apagar (só sem movimentos nem regras: senão desativa-se). Nomes únicos no grupo sem contar acentos nem maiúsculas,
+  máximo 40 caracteres. Mudar de grupo põe a categoria no fim do grupo novo.
+- **"Amortização de capital" (Poupança) protegida:** reconhecida pelo tipo + nome normalizado (sem coluna nova); não se
+  edita, não se apaga, fica fora da revisão e das regras, e o nome fica reservado em Poupança. É a fase 5 que a calcula.
+- **Regras:** `padrao` guardado normalizado (`extrato.normalizar`), condição "contém"; `sinal` e `montante_cent` (com
+  sinal) opcionais; montante exige sentido; regra igual (padrão + sinal + montante) recusada. Prioridade em SQL:
+  com montante, padrão mais longo, mais recente. Só classificam pendentes; regras de categorias inativas não se
+  aplicam. **Editar ou apagar** uma regra devolve os movimentos que ELA classificou a "por classificar" e volta a
+  aplicar as regras (os manuais nunca mudam). `vezes_aplicada` é cumulativo; o ecrã mostra também quantos tem agora.
+- **Proposta de padrão** (`propor_padrao`): tira palavras só de algarismos/pontuação no início e no fim e os
+  algarismos no fim da última palavra (`12345678 gg0000000-e00000000` → `gg0000000-e`; `(65/480)` sai). O resultado é
+  sempre um pedaço contínuo do descritivo, por isso apanha o movimento de onde nasceu. Transferências, "Trf",
+  levantamentos e depósitos vêm **sem** regra marcada (`propor_regra_por_defeito`).
+- **Revisão** (`classificar`): tudo ou nada; primeiro as escolhas manuais (origem `manual`, também para corrigir um
+  movimento classificado por regra), depois as regras pedidas (sentido = o do movimento; montante exato opcional; o
+  texto tem de aparecer no descritivo desse movimento), que classificam os outros pendentes. Duas linhas com a mesma
+  regra criam uma. Um movimento posto de volta em "por classificar" não é reclassificado no mesmo instante. Um pedido
+  de regra numa linha deixada sem categoria é ignorado (a caixa vem marcada por defeito; visto no browser: sem isto,
+  gravar uma revisão parcial falhava).
+
+**Ecrãs (`app/rotas_classificacao.py`, novo; `APIRouter` registado no `main.py`):**
+- `/extrato/categorias` (`extrato_categorias.html`): um bloco por grupo, uma linha por categoria (nome, grupo,
+  plataforma, ativa, Gravar, ↑ ↓, Apagar se não estiver em uso), criar categoria e grupo; erro junto da linha com o
+  que foi escrito.
+- `/extrato/regras` (`extrato_regras.html`): nova regra e lista pela ordem de prioridade, editar e apagar.
+- `/extrato/revisao?mes=AAAA-MM[&todos=1]` (`extrato_revisao.html`): meses com o número por classificar (por defeito
+  o mais antigo com pendentes), lista empilhada (cabe a 420 px), categoria numa lista agrupada Tipo › Grupo, "Criar
+  regra" com o texto proposto e "só com este montante"; com `todos=1` mostra os classificados (origem e regra) para
+  corrigir ou desfazer. Uma categoria inativa já escolhida aparece na lista como "(inativa)", para o movimento não a
+  perder ao gravar a página. Barra "Gravar a revisão" fixa no fundo.
+- `/extrato`: depois de "Gravar" aplica as regras aos pendentes e diz quantos classificou; nova tabela
+  "Classificação" (movimentos e por classificar por mês, com link para a revisão) e links para os três ecrãs.
+- Cada gravação faz a cópia de segurança (as tabelas já estavam em `backup.TABELAS` desde a v10).
+
+**Testes:** `tests/test_classificacao.py` (42: categorias, proteção, propostas de padrão, prioridade, sinal e montante,
+editar/apagar regras, revisão tudo-ou-nada, revisão parcial, soma por tipo + pendentes = total, `foreign_key_check`),
+`tests/test_main_classificacao.py` (17: os três ecrãs, erros com o que foi escrito, cópia feita, regra aplicada ao
+gravar o `.xls` fictício).
+
+**Verificado:** 833 testes; no browser, base temporária com o `.xls` fictício: revisão (gravar com regra, mensagem,
+"ver todos"), regras e categorias; 420 px sem scroll horizontal nos quatro ecrãs do extrato; sem erros de JavaScript.
+Grep sem dados pessoais nos ficheiros novos.
+
+**Por confirmar:** `pytest -q` no venv do Windows do dono; a revisão dos 138 movimentos reais (outubro e novembro) no
+ecrã, com a base real. Fica para a fase 5: ligar categorias às **rotas** (tabelas já existem, sem ecrã).
+
+**Ficheiros:** novos `app/classificacao.py`, `app/rotas_classificacao.py`, `app/templates/extrato_categorias.html`,
+`extrato_regras.html`, `extrato_revisao.html`, `tests/test_classificacao.py`, `tests/test_main_classificacao.py`;
+alterados `app/main.py`, `app/rotas_extrato.py`, `app/templates/extrato.html`, `app/static/css/pwm.css`, `CLAUDE.md`
+(mapa do código), este registo.
+
+---
+
 ## Sessão 08/12/2026 (continuação) — limpeza de cópias "só de leitura"
 Esquema **v10** (sem mudança) · 774 testes (770 + 4), corridos pelo Claude num venv à parte (Windows)
 

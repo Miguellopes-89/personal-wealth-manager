@@ -76,6 +76,9 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 - `app/fiscal.py` — custo de aquisição, ganho latente e imposto latente por plataforma (v9).
 - `app/extrato.py` — extrato da Conta Principal: leitura do `.xls` do banco (`ler_xls`, `interpretar`), pré-visualização e
   gravação sem duplicados (`pre_visualizar`, `gravar`); ecrã em `app/rotas_extrato.py`; ver `docs/especificacao-extratos.md`.
+- `app/classificacao.py` — extrato, fase 3: categorias editáveis (Tipo › Grupo › Categoria; "Amortização de capital"
+  protegida), regras (padrão normalizado, prioridade, só pendentes, nunca os manuais) e revisão (`classificar`, tudo ou
+  nada); ecrãs `/extrato/categorias`, `/extrato/regras` e `/extrato/revisao` em `app/rotas_classificacao.py`.
 - `app/web.py` — templates, filtros e cópia depois de gravar, partilhados por `main.py` e pelos ecrãs em `app/rotas_*.py`
   (ecrãs novos vão para um `rotas_<ecrã>.py` com `APIRouter`, para o `main.py` não crescer mais).
 - `app/backup.py` / `app/restauro.py` — cópias CSV com data e hora, e restauro.

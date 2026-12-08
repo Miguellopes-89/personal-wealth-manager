@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from starlette.datastructures import UploadFile
 
-from app import db, extrato
+from app import classificacao, db, extrato
 from app.web import backup_depois_de_mudar, templates
 
 router = APIRouter()
@@ -19,7 +19,8 @@ router = APIRouter()
 def _ecra(request: Request, conn, *, previa=None, dados_json=None, msg=None, erro=None, aviso_backup=None,
           status_code=200):
     contexto = {
-        "importacoes": extrato.importacoes(conn), "previa": previa, "dados_json": dados_json, "msg": msg,
+        "importacoes": extrato.importacoes(conn), "meses": classificacao.meses(conn), "previa": previa,
+        "dados_json": dados_json, "msg": msg,
         "erro": erro, "aviso_backup": aviso_backup, "tamanho_maximo_mb": extrato.TAMANHO_MAXIMO // (1024 * 1024),
     }
     return templates.TemplateResponse(request, "extrato.html", contexto, status_code=status_code)
@@ -74,10 +75,13 @@ async def extrato_gravar(request: Request):
         except extrato.ErroExtrato as exc:
             return _ecra(request, conn, erro=str(exc), status_code=422)
         _, novas = extrato.gravar(conn, lido)
+        por_regra = classificacao.aplicar_regras(conn)  # fase 3: as regras classificam o que reconhecem
         aviso = backup_depois_de_mudar(conn)
         existentes = len(lido.movimentos) - novas
         msg = f"Extrato gravado: {novas} movimento(s) novo(s)"
         msg += f", {existentes} já estava(m) gravado(s)." if existentes else "."
+        if por_regra:
+            msg += f" As regras classificaram {por_regra}."
         return _ecra(request, conn, msg=msg, aviso_backup=aviso)
     finally:
         conn.close()

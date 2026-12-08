@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block titulo %}Categorias do extrato{% endblock %}
+{% macro erro_de(chave) %}{% if erros.get(chave) %}<span class="msg-erro">{{ erros[chave] }}</span>{% endif %}{% endmacro %}
+{% block conteudo %}
+<div class="cabecalho">
+  <h1>Categorias do extrato</h1>
+  <p class="sub"><a href="/extrato">Extrato</a> · <a href="/extrato/revisao">Revisão</a> · <a href="/extrato/regras">Regras</a></p>
+</div>
+
+{% if aviso_backup %}<div class="banner{% if aviso_backup.grave %} erro{% endif %}">{{ aviso_backup }}</div>{% endif %}
+{% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
+
+<p class="sub">Tipo › Grupo › Categoria. Os quatro tipos são fixos (as contas do mês fazem-se com eles); grupos e
+  categorias são seus: dê-lhes os nomes reais (salários, plataformas, filhos). Renomear não mexe nos movimentos.
+  Uma categoria com movimentos ou regras não se apaga: desative-a (deixa de aparecer na revisão).
+  A plataforma ligada serve à conferência com o check-in (prestações dos créditos e aportes).</p>
+
+{% for tipo, rotulo, grupos_tipo in arvore %}
+<h2 id="tipo-{{ tipo }}">{{ rotulo }}</h2>
+{% for g in grupos_tipo %}
+{% set kg = 'g' ~ g.id %}
+<section class="caixa grupo-extrato" id="{{ kg }}">
+  <form method="post" action="/extrato/grupos/{{ g.id }}" class="linha-categoria cabeca-grupo" data-avisar-sair{% if erros.get(kg) %} data-por-gravar{% endif %}>
+    <input type="text" name="nome" value="{{ escrito.get(kg, {}).get('nome', g.nome) }}" maxlength="40" required aria-label="Nome do grupo"{% if erros.get(kg) %} class="erro"{% endif %}>
+    <button type="submit" class="secundario">Renomear grupo</button>
+    <span class="botoes-ordem">
+      <button type="submit" class="secundario" formaction="/extrato/grupos/{{ g.id }}/mover" name="direcao" value="subir" formnovalidate{% if loop.first %} disabled{% endif %} aria-label="Subir o grupo {{ g.nome }}">↑</button>
+      <button type="submit" class="secundario" formaction="/extrato/grupos/{{ g.id }}/mover" name="direcao" value="descer" formnovalidate{% if loop.last %} disabled{% endif %} aria-label="Descer o grupo {{ g.nome }}">↓</button>
+    </span>
+    {% if not g.categorias %}<button type="submit" class="perigo" formaction="/extrato/grupos/{{ g.id }}/apagar" formnovalidate>Apagar grupo</button>{% endif %}
+  </form>
+  {{ erro_de(kg) }}
+
+  <ul class="lista-categorias">
+  {% for c in g.categorias %}
+    {% set kc = 'c' ~ c.id %}
+    {% set e = escrito.get(kc, {}) %}
+    <li id="{{ kc }}"{% if not c.ativa %} class="inativa"{% endif %}>
+    {% if c.protegida %}
+      <div class="linha-categoria"><strong>{{ c.nome }}</strong>
+        <span class="sub">Não se escolhe nem se altera: {{ motivo_protegida }}.</span></div>
+    {% else %}
+      <form method="post" action="/extrato/categorias/{{ c.id }}" class="linha-cat-extrato" data-avisar-sair{% if erros.get(kc) %} data-por-gravar{% endif %}>
+        <input type="text" name="nome" value="{{ e.get('nome', c.nome) }}" maxlength="40" required aria-label="Nome da categoria"{% if erros.get(kc) %} class="erro"{% endif %}>
+        <select name="grupo" aria-label="Grupo da categoria {{ c.nome }}">
+          {% set grupo_escolhido = e.get('grupo', c.grupo_id|string) %}
+          {% for t, rot, gg in grupos %}
+            <option value="{{ gg.id }}"{% if grupo_escolhido == gg.id|string %} selected{% endif %}>{{ rot }} › {{ gg.nome }}</option>
+          {% endfor %}
+        </select>
+        <select name="plataforma" aria-label="Plataforma ligada à categoria {{ c.nome }}">
+          {% set plat_escolhida = e.get('plataforma', (c.plataforma_id or '')|string) %}
+          <option value=""{% if not plat_escolhida %} selected{% endif %}>Sem plataforma</option>
+          {% for p in plataformas %}
+            <option value="{{ p.id }}"{% if plat_escolhida == p.id|string %} selected{% endif %}>{{ p.nome }}{% if not p.ativa %} (inativa){% endif %}</option>
+          {% endfor %}
+        </select>
+        <label class="opcao"><input type="checkbox" name="ativa" value="1"{% if (e and e.get('ativa') == '1') or (not e and c.ativa) %} checked{% endif %}> Ativa</label>
+        <span class="botoes">
+          <button type="submit" class="secundario">Gravar</button>
+          <button type="submit" class="secundario" formaction="/extrato/categorias/{{ c.id }}/mover" name="direcao" value="subir" formnovalidate{% if loop.first %} disabled{% endif %} aria-label="Subir {{ c.nome }}">↑</button>
+          <button type="submit" class="secundario" formaction="/extrato/categorias/{{ c.id }}/mover" name="direcao" value="descer" formnovalidate{% if loop.last %} disabled{% endif %} aria-label="Descer {{ c.nome }}">↓</button>
+          {% if not c.em_uso %}<button type="submit" class="perigo" formaction="/extrato/categorias/{{ c.id }}/apagar" formnovalidate>Apagar</button>{% endif %}
+        </span>
+        <span class="sub uso">{{ c.n_movimentos }} movimento(s) · {{ c.n_regras }} regra(s){% if not c.ativa %} · inativa{% endif %}</span>
+      </form>
+    {% endif %}
+      {{ erro_de(kc) }}
+    </li>
+  {% else %}
+    <li class="sub">Grupo sem categorias.</li>
+  {% endfor %}
+  </ul>
+
+  {% set kn = 'nova-g' ~ g.id %}
+  <form method="post" action="/extrato/categorias" class="linha-categoria nova" id="{{ kn }}" data-avisar-sair{% if erros.get(kn) %} data-por-gravar{% endif %}>
+    <input type="hidden" name="grupo" value="{{ g.id }}">
+    <input type="text" name="nome" value="{{ escrito.get(kn, {}).get('nome', '') }}" maxlength="40" required placeholder="Nova categoria em {{ g.nome }}" aria-label="Nova categoria no grupo {{ g.nome }}"{% if erros.get(kn) %} class="erro"{% endif %}>
+    <button type="submit" class="secundario">Criar categoria</button>
+  </form>
+  {{ erro_de(kn) }}
+</section>
+{% endfor %}
+
+{% set kt = 'novo-' ~ tipo %}
+<form method="post" action="/extrato/grupos" class="linha-categoria nova novo-grupo" id="{{ kt }}" data-avisar-sair{% if erros.get(kt) %} data-por-gravar{% endif %}>
+  <input type="hidden" name="tipo" value="{{ tipo }}">
+  <input type="text" name="nome" value="{{ escrito.get(kt, {}).get('nome', '') }}" maxlength="40" required placeholder="Novo grupo em {{ rotulo }}" aria-label="Novo grupo em {{ rotulo }}"{% if erros.get(kt) %} class="erro"{% endif %}>
+  <button type="submit" class="secundario">Criar grupo</button>
+</form>
+{{ erro_de(kt) }}
+{% endfor %}
+
+{% if saltar_para %}
+<script>
+  // Página devolvida por um POST: o endereço não leva âncora, por isso desce-se até à linha mexida.
+  document.getElementById("{{ saltar_para }}")?.scrollIntoView({block: "center"});
+</script>
+{% endif %}
+{% endblock %}

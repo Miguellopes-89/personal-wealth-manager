@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block titulo %}Revisão do extrato{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <h1>Revisão{% if mes %} de {{ mes|mes }}{% endif %}</h1>
+  <p class="sub"><a href="/extrato">Extrato</a> · <a href="/extrato/regras">Regras</a> · <a href="/extrato/categorias">Categorias</a></p>
+</div>
+
+{% if aviso_backup %}<div class="banner{% if aviso_backup.grave %} erro{% endif %}">{{ aviso_backup }}</div>{% endif %}
+{% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
+{% if erros %}<div class="banner erro">Nada foi gravado: corrija as linhas assinaladas.</div>{% endif %}
+
+{% if not meses %}
+<p class="sub">Ainda não há movimentos. <a href="/extrato">Carregue um extrato</a> primeiro.</p>
+{% else %}
+<nav class="meses-revisao" aria-label="Meses">
+  {% for m in meses %}
+  <a href="/extrato/revisao?mes={{ m.mes }}{% if todos %}&amp;todos=1{% endif %}"{% if m.mes == mes %} aria-current="page"{% endif %}>
+    {{ m.mes|mes }} <span class="sub">{% if m.pendentes %}{{ m.pendentes }} por classificar{% else %}tudo classificado{% endif %}</span></a>
+  {% endfor %}
+</nav>
+<p class="sub">
+  {% if todos %}A mostrar todos os movimentos do mês. <a href="/extrato/revisao?mes={{ mes }}">Só os por classificar</a>
+  {% else %}A mostrar só os por classificar ({{ pendentes_mes }}). <a href="/extrato/revisao?mes={{ mes }}&amp;todos=1">Ver todos (para corrigir)</a>{% endif %}
+  · Total por classificar: {{ pendentes_total }}.
+</p>
+
+{% if linhas %}
+<form method="post" action="/extrato/revisao" class="revisao" data-avisar-sair{% if erros %} data-por-gravar{% endif %}>
+  <input type="hidden" name="mes" value="{{ mes }}">
+  {% if todos %}<input type="hidden" name="todos" value="1">{% endif %}
+  <p class="sub">Escolha a categoria de cada movimento. Com "Criar regra", os outros movimentos por classificar com o
+    mesmo texto (e o mesmo sentido) ficam classificados ao gravar, e os dos próximos extratos também. Corte o texto
+    à parte que não muda de mês para mês. Transferências e numerário vêm sem regra marcada: decida caso a caso.</p>
+  <ul class="lista-movimentos">
+  {% for l in linhas %}
+    {% set k = l.id|string %}
+    {% set escolhida = escrito.get('cat_' ~ k, '') if escrito else (l.categoria_id or '')|string %}
+    {% set pendente = l.categoria_id is none %}
+    <li class="movimento-extrato{% if erros.get(k) %} com-erro{% endif %}" id="m{{ k }}">
+      <div class="mov-topo">
+        <span class="sub">{{ l.data|dia }}</span>
+        <span class="mov-desc">{{ l.descricao }}</span>
+        <strong class="{{ 'pos' if l.montante_cent > 0 else 'neg' }} mov-valor">{{ l.montante_cent|eur }}</strong>
+      </div>
+      {% if not pendente %}
+      <div class="sub">Agora: {{ rotulos_tipo[l.tipo] }} › {{ l.grupo }} › {{ l.categoria }}
+        ({% if l.origem == 'regra' %}regra{% if l.padrao_regra %} "{{ l.padrao_regra }}"{% endif %}{% else %}manual{% endif %})</div>
+      {% endif %}
+      <input type="hidden" name="orig_{{ k }}" value="{{ (l.categoria_id or '')|string }}">
+      <label class="campo">Categoria
+        <select name="cat_{{ k }}"{% if erros.get(k) %} class="erro"{% endif %}>
+          <option value=""{% if not escolhida %} selected{% endif %}>{% if pendente %}Por classificar{% else %}Voltar a por classificar{% endif %}</option>
+          {% for tipo, rotulo, grupos in opcoes %}{% for g in grupos %}
+          <optgroup label="{{ rotulo }} › {{ g.nome }}">
+            {% for c in g.categorias %}<option value="{{ c.id }}"{% if escolhida == c.id|string %} selected{% endif %}>{{ c.nome }}</option>{% endfor %}
+          </optgroup>
+          {% endfor %}{% endfor %}
+          {% if not pendente and not l.na_lista %}
+          {# Categoria inativa (ou protegida): fica escolhida para o movimento não a perder ao gravar a página. #}
+          <option value="{{ l.categoria_id }}"{% if escolhida == l.categoria_id|string %} selected{% endif %}>{{ l.categoria }} (inativa)</option>
+          {% endif %}
+        </select>
+      </label>
+      {% if pendente %}
+      {% set marcada = ('regra_' ~ k) in escrito if escrito else l.regra_por_defeito %}
+      <div class="mov-regra">
+        <label class="opcao"><input type="checkbox" name="regra_{{ k }}" value="1"{% if marcada %} checked{% endif %}> Criar regra: descritivo contém</label>
+        <input type="text" name="padrao_{{ k }}" value="{{ escrito.get('padrao_' ~ k, l.proposta) if escrito else l.proposta }}" maxlength="80" aria-label="Texto da regra para {{ l.descricao }}">
+        <label class="opcao"><input type="checkbox" name="montante_{{ k }}" value="1"{% if escrito and escrito.get('montante_' ~ k) %} checked{% endif %}> só com {{ (l.montante_cent|abs)|eur }}</label>
+      </div>
+      {% endif %}
+      {% if erros.get(k) %}<span class="msg-erro">{{ erros[k] }}</span>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+  <div class="acoes">
+    <span class="sub">Grava tudo ou nada.</span>
+    <button type="submit">Gravar a revisão</button>
+  </div>
+</form>
+{% else %}
+<div class="banner ok">Não há movimentos por classificar em {{ mes|mes }}.{% if pendentes_total %} Ainda há {{ pendentes_total }} noutros meses (escolha acima).{% endif %}</div>
+{% endif %}
+{% endif %}
+{% endblock %}

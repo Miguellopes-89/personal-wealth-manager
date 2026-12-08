@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block titulo %}Regras do extrato{% endblock %}
+{% macro opcoes_categoria(escolhida) %}
+  <option value=""{% if not escolhida %} selected{% endif %}>Escolha a categoria…</option>
+  {% for tipo, rotulo, grupos in opcoes %}{% for g in grupos %}
+  <optgroup label="{{ rotulo }} › {{ g.nome }}">
+    {% for c in g.categorias %}<option value="{{ c.id }}"{% if escolhida == c.id|string %} selected{% endif %}>{{ c.nome }}</option>{% endfor %}
+  </optgroup>
+  {% endfor %}{% endfor %}
+{% endmacro %}
+{% macro campos(e, err, chave) %}
+  <label class="campo">Descritivo contém
+    <input type="text" name="padrao" value="{{ e.get('padrao', '') }}" maxlength="80" required{% if err.padrao %} class="erro"{% endif %}>
+    {% if err.padrao %}<span class="msg-erro">{{ err.padrao }}</span>{% endif %}
+  </label>
+  <label class="campo">Sentido
+    <select name="sinal"{% if err.sinal %} class="erro"{% endif %}>
+      <option value=""{% if not e.get('sinal') %} selected{% endif %}>Entrada ou saída</option>
+      <option value="entrada"{% if e.get('sinal') == 'entrada' %} selected{% endif %}>Só entradas</option>
+      <option value="saida"{% if e.get('sinal') == 'saida' %} selected{% endif %}>Só saídas</option>
+    </select>
+    {% if err.sinal %}<span class="msg-erro">{{ err.sinal }}</span>{% endif %}
+  </label>
+  <label class="campo">Montante exato (opcional)
+    <input type="text" name="montante" value="{{ e.get('montante', '') }}" inputmode="decimal" placeholder="ex.: 50,00"{% if err.montante %} class="erro"{% endif %}>
+    {% if err.montante %}<span class="msg-erro">{{ err.montante }}</span>{% endif %}
+  </label>
+  <label class="campo">Categoria
+    <select name="categoria"{% if err.categoria %} class="erro"{% endif %}>{{ opcoes_categoria(e.get('categoria', '')) }}</select>
+    {% if err.categoria %}<span class="msg-erro">{{ err.categoria }}</span>{% endif %}
+  </label>
+{% endmacro %}
+{% block conteudo %}
+<div class="cabecalho">
+  <h1>Regras do extrato</h1>
+  <p class="sub"><a href="/extrato">Extrato</a> · <a href="/extrato/revisao">Revisão</a>{% if pendentes %} ({{ pendentes }} por classificar){% endif %} · <a href="/extrato/categorias">Categorias</a></p>
+</div>
+
+{% if aviso_backup %}<div class="banner{% if aviso_backup.grave %} erro{% endif %}">{{ aviso_backup }}</div>{% endif %}
+{% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
+
+<p class="sub">Uma regra classifica os movimentos <strong>por classificar</strong> cujo descritivo contém o texto
+  (sem contar maiúsculas nem acentos). Nunca muda um movimento classificado à mão. Quando várias servem, ganha a que tem
+  montante, depois a de texto mais comprido, depois a mais recente: é a ordem desta lista.
+  Mudar ou apagar uma regra devolve os movimentos dela a "por classificar" e as regras tentam outra vez.
+  Transferências e numerário ficam de propósito sem regra: o destino não se lê no descritivo.</p>
+
+<h2 id="nova">Nova regra</h2>
+{% set en = escrito.get('nova', {}) %}
+<form method="post" action="/extrato/regras" class="caixa formulario" data-avisar-sair{% if erros.get('nova') %} data-por-gravar{% endif %}>
+  <div class="grelha">{{ campos(en, erros.get('nova', {}), 'nova') }}</div>
+  <div class="fim"><button type="submit">Criar regra</button></div>
+  <p class="sub">Também se criam regras na revisão, ao classificar um movimento.</p>
+</form>
+
+<h2>Regras ({{ regras|length }})</h2>
+{% for r in regras %}
+{% set k = 'r' ~ r.id %}
+{% set e = escrito.get(k) or {'padrao': r.padrao, 'sinal': r.sinal or '', 'montante': ((r.montante_cent|abs)|eur)[:-2] if r.montante_cent is not none else '', 'categoria': r.categoria_id|string} %}
+<form method="post" action="/extrato/regras/{{ r.id }}" class="caixa formulario regra" id="{{ k }}" data-avisar-sair{% if erros.get(k) %} data-por-gravar{% endif %}>
+  <div class="grelha">{{ campos(e, erros.get(k, {}), k) }}</div>
+  <div class="fim">
+    <button type="submit" class="secundario">Gravar</button>
+    <button type="submit" class="perigo" formaction="/extrato/regras/{{ r.id }}/apagar" formnovalidate>Apagar</button>
+    <span class="sub">{{ r.n_movimentos }} movimento(s) classificado(s) agora · aplicada {{ r.vezes_aplicada }} vez(es) ·
+      criada a {{ r.criada_em[:10]|dia }}</span>
+  </div>
+</form>
+{% else %}
+<p class="sub">Ainda não há regras. Crie-as aqui ou na <a href="/extrato/revisao">revisão</a>.</p>
+{% endfor %}
+
+{% if saltar_para %}
+<script>
+  document.getElementById("{{ saltar_para }}")?.scrollIntoView({block: "center"});
+</script>
+{% endif %}
+{% endblock %}
