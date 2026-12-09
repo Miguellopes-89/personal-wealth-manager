@@ -303,3 +303,35 @@ def test_painel_diz_de_onde_vem_a_referencia(cliente):
     _base(lambda c: _gravar(c, [("2026-05-03", "Supermercado 5", -10000, "Mercearia")], saldo=10000000 + 10000))
     r = cliente.get("/")
     assert "Despesa de referência real" in r.text and "manual (€)" in r.text
+
+
+# --- cartão "Último mês completo" no painel -------------------------------------------------------------------------
+
+def test_ultimo_mes_completo(conn):
+    assert er.ultimo_mes_completo(conn) is None
+    _gravar(conn, geracao="2026-10-25")  # outubro ainda parcial
+    assert er.ultimo_mes_completo(conn) is None
+    _meses_de_despesa(conn, 5)  # extrato gerado a 20/11: outubro completo, novembro parcial
+    u = er.ultimo_mes_completo(conn)
+    assert u.mes == "2026-10" and u.completo
+
+
+def test_painel_mostra_o_ultimo_mes_completo(cliente):
+    def preparar(conn):
+        _meses_de_despesa(conn, 5)
+        _credito_confirmado(conn)
+        with conn:
+            conn.execute("UPDATE extrato_movimentos SET categoria_id = NULL, origem = NULL "
+                         "WHERE descricao = 'Supermercado 6'")  # um pendente noutro mês: não conta
+        _fundo(conn)
+    _base(preparar)
+    r = cliente.get("/")
+    assert "Último mês completo" in r.text and "/extrato?mes=2026-10" in r.text
+    # outubro: sem receitas; despesas = mercearia 600,00 + juros 150,00 (o capital de 450,00 vai à poupança)
+    assert "750,00 €" in r.text and "sem o capital amortizado (450,00 €" in r.text
+    assert "por classificar" not in r.text and "Juros por confirmar" not in r.text
+
+
+def test_painel_sem_mes_completo_nao_mostra_o_cartao(cliente):
+    _base(lambda c: (_gravar(c, geracao="2026-10-25"), _fundo(c)))
+    assert "Último mês completo" not in cliente.get("/").text

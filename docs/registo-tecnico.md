@@ -21,6 +21,35 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 09/12/2026 — extrato-fase-5-cartao-ultimo-mes-pwm
+Esquema **v10** (sem mudança) · 910 testes (907 + 3), corridos pelo Claude num venv à parte (Windows)
+
+**Objetivo:** fechar a fase 5 de `docs/especificacao-extratos.md` com o cartão **"Último mês completo"** no painel
+(secção 9).
+
+**O que mudou:** `extrato_resumo.ultimo_mes_completo(conn)` devolve o `ResumoMes` do mês completo mais recente (None sem
+nenhum). O painel (`main._ecra_painel`, contexto `ultimo_mes`) mostra, antes do "Fundo de liberdade": receitas,
+despesas e taxa de poupança, o mês, o capital amortizado tirado das despesas (quando há), os pendentes por classificar
+e os juros por confirmar (quando há), e o link para `/extrato?mes=AAAA-MM`. Os números são os mesmos do resumo do mês
+em `/extrato`: a mesma função, sem contas novas. Sem mês completo, o cartão não aparece. CSS: `.ultimo-mes`.
+
+**Testes:** em `tests/test_extrato_saldo_referencia.py` (+3): sem mês completo e com o último completo a seguir a um
+mês parcial; ecrã com juros separados (despesas = mercearia + juros, capital à parte); sem mês completo, sem cartão.
+
+**Verificado:** 910 testes. No browser, com uma base fictícia temporária: o cartão com 11-2026 (2.000,00 €,
+850,00 €, 57,5 %, os mesmos números de `/extrato?mes=2026-11`) e "juros por confirmar no check-in de 12-2026"; sem
+scroll horizontal a 420 px e sem erros de JavaScript.
+
+**Por confirmar:** `pytest -q` no Windows do dono; o cartão com a base real.
+
+**Fase 5 completa.** A seguir vem a fase 6 (`seed_demo` com extrato fictício, README).
+
+**Ficheiros:** alterados `app/extrato_resumo.py`, `app/main.py`, `app/templates/dashboard.html`,
+`app/static/css/pwm.css`, `tests/test_extrato_saldo_referencia.py`, `docs/especificacao-extratos.md`, `CLAUDE.md`,
+este registo.
+
+---
+
 ## Sessão 08/12/2026 (continuação) — extrato-fase-5-saldo-e-despesa-de-referencia-pwm
 Esquema **v10** (sem mudança) · 907 testes (888 + 19), corridos pelo Claude num venv à parte (Windows)
 

@@ -162,6 +162,21 @@
 </section>
 {% endif %}
 
+{% if ultimo_mes %}{% set u = ultimo_mes %}
+<h2>Último mês completo</h2>
+<section class="caixa ultimo-mes" aria-label="Último mês completo do extrato">
+  <div class="valores">
+    <div><span class="sub">Receitas</span><strong>{{ u.receitas_cent|eur }}</strong></div>
+    <div><span class="sub">Despesas</span><strong>{{ u.despesas_cent|eur }}</strong></div>
+    <div><span class="sub">Taxa de poupança</span><strong>{{ u.taxa_texto }}</strong></div>
+  </div>
+  <div class="sub">{{ u.mes|mes }} no extrato da Conta Principal{% if u.capital_cent %}, sem o capital amortizado ({{ u.capital_cent|eur }}, conta como poupança){% endif %}.
+    {% if u.pendentes %}{{ u.pendentes }} movimento(s) por classificar.{% endif %}
+    {% if u.creditos_por_confirmar %}Juros por confirmar no check-in de {{ u.mes_seguinte|mes }}.{% endif %}
+    <a href="/extrato?mes={{ u.mes }}">Ver o extrato</a></div>
+</section>
+{% endif %}
+
 {% set cob = painel.cobertura %}
 {% if cob %}
 <h2>Fundo de liberdade</h2>

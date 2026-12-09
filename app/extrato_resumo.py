@@ -302,6 +302,12 @@ def mes_por_defeito(conn: sqlite3.Connection) -> str | None:
     return lista[-1] if lista else None
 
 
+def ultimo_mes_completo(conn: sqlite3.Connection) -> ResumoMes | None:
+    """Resumo do último mês completo (cartão do painel, secção 9); None sem nenhum mês completo."""
+    completos = meses_completos(conn)
+    return resumo_mes(conn, max(completos)) if completos else None
+
+
 # --- Despesa de referência (fundo de liberdade, secção 9) ---------------------------------------------------------
 
 @dataclass(frozen=True)

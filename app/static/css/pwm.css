@@ -343,3 +343,7 @@ form.rota { margin-bottom: 1rem; scroll-margin-top: 16px; }
 /* Fase 5: valores sem partir o € para a linha de baixo; o saldo da Conta Principal é uma subsecção da conferência */
 .tabela-conferencia td.num, .tabela-creditos td.num { white-space: nowrap; }
 h3#saldo-conta { margin: 1.25rem 0 .5rem; font-size: 1rem; }
+/* Fase 5: cartão "Último mês completo" no painel */
+.ultimo-mes .valores { display: flex; flex-wrap: wrap; gap: .75rem 2.25rem; margin-bottom: .5rem; }
+.ultimo-mes .valores div { min-width: 8rem; }
+.ultimo-mes .valores strong { display: block; font-size: 1.3rem; font-weight: 600; white-space: nowrap; }

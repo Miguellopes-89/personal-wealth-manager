@@ -82,7 +82,8 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 - `app/extrato_resumo.py` — extrato, fase 4 (só leitura): meses completos, resumo do mês e taxa de poupança,
   despesa por categoria (mês anterior e média de até 6 meses completos) e evolução; ecrã em `/extrato?mes=AAAA-MM`.
   Fase 5: prestações dos créditos separadas em juros (despesa) e capital (poupança) com o check-in de M+1 (`creditos`);
-  despesa de referência real (`despesa_referencia`, 6 meses completos com a prestação inteira), usada pela cobertura do painel.
+  despesa de referência real (`despesa_referencia`, 6 meses completos com a prestação inteira), usada pela cobertura do painel;
+  cartão "Último mês completo" no painel (`ultimo_mes_completo`).
 - `app/extrato_conferencia.py` — extrato, fase 5: rotas (conta intermédia e plataformas de destino) e conferência do mês M
   com os aportes do check-in de M+1 (só lê) e saldo da Conta Principal (`saldo_conta`; a plataforma está em
   `configuracao.obter_conta_extrato`); ecrã `/extrato/rotas` em `app/rotas_conferencia.py`, conferência em `/extrato`.

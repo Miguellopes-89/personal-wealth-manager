@@ -12,8 +12,8 @@ from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import (aforro, backup, calc, categorias, checkin, configuracao, copia_externa, dashboard, db, fiscal, indices,
-                 plataformas, rotas_classificacao, rotas_conferencia, rotas_extrato, rotas_fiscal, rotas_ips)
+from app import (aforro, backup, calc, categorias, checkin, configuracao, copia_externa, dashboard, db, extrato_resumo,
+                 fiscal, indices, plataformas, rotas_classificacao, rotas_conferencia, rotas_extrato, rotas_fiscal, rotas_ips)
 from app.web import _pct, backup_depois_de_mudar as _backup_depois_de_mudar, form_texto as _form_texto, templates
 
 AVISOS = {
@@ -78,6 +78,7 @@ def _ecra_painel(request: Request, conn, *, despesa_texto=None, erro_despesa=Non
         "aviso_backup": aviso_backup,
         "aforro": aforro.resumo(conn),
         "fiscal": fiscal.resumo(conn),
+        "ultimo_mes": extrato_resumo.ultimo_mes_completo(conn),
         "aviso_copia_externa": copia_externa.aviso(backup.pasta_backup_por_defeito()),
     }
     return templates.TemplateResponse(request, "dashboard.html", contexto, status_code=status_code)
