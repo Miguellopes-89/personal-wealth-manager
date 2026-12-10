@@ -21,6 +21,24 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 10/12/2026 (continuação) — agente-ia-descartado-e-proposta-visual-painel-pwm
+Esquema **v10** (sem mudança) · sem alterações de código; testes não corridos nesta sessão (último número: 919)
+
+**Agente de IA para o extrato e o check-in: estudado e posto de lado (decisão do dono).** Ideia: um "administrativo"
+na app que lesse e classificasse os extratos e levasse os dados ao check-in. Conclusões: ler o `.xls` e aplicar regras
+já é código determinístico (fases 1 a 3) e uma IA não melhoraria; o extrato da Conta Principal só traz aportes e
+prestações, não os saldos das outras plataformas (a maior parte do check-in); uma IA com qualidade obrigaria a quebrar
+o funcionamento offline (API externa, chave, custo, respostas variáveis) ou a usar um servidor MCP local fora da app.
+Se voltar: a IA nunca produz valores, só rótulos, e nada grava sem aprovação. Fica como ideia sem prioridade um botão
+determinístico "Pré-preencher aportes a partir do extrato" no check-in (respeitando a convenção da fotografia).
+
+**Refinamento visual do painel: especificado, por implementar.** Novos `docs/especificacao-painel.md` (estrutura em 5
+blocos: destaque, 4 indicadores, contas agrupadas por categoria, barra de alocação contra os alvos do IPS, "Precisa de
+atenção"; o que sai do painel e a regra para o tirar; fases) e `docs/maquetes/painel-redesenhado.dc.html` (maquete de
+referência com valores fictícios; formato de editor de design, não é template Jinja). Sem mudança de esquema prevista.
+
+---
+
 ## Sessão 10/12/2026 — acertos-dados-reais-demo-e-dependencias-pwm
 Esquema **v10** (sem mudança) · 919 testes (910 + 9), corridos pelo Claude no venv do Windows
 

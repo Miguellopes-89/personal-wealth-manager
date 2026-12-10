@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<title>Painel do PWM — proposta</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#f5f6f4}
+a{color:#1e5a6e}a:hover{color:#123d4b}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #17202e; font-variant-numeric: tabular-nums; background: #f5f6f4">
+
+<nav aria-label="Navegação" style="flex: 1 1 200px; max-width: 220px; min-width: 180px; background: #ffffff; border-right: 1px solid #e6e8e3; padding: 24px 14px; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box">
+<div style="font-weight: 600; font-size: 15px; padding: 0 10px 18px">Património<span style="display: block; font-weight: 400; font-size: 12px; color: #5d6673">demonstração</span></div>
+<a href="#" style="padding: 9px 10px; border-radius: 8px; background: #e6eff2; color: #123d4b; font-weight: 600; font-size: 14px">Painel</a>
+<a href="#" style="padding: 9px 10px; border-radius: 8px; color: #4a5462; font-weight: 500; font-size: 14px">Check-in</a>
+<a href="#" style="padding: 9px 10px; border-radius: 8px; color: #4a5462; font-weight: 500; font-size: 14px">Extrato</a>
+<a href="#" style="padding: 9px 10px; border-radius: 8px; color: #4a5462; font-weight: 500; font-size: 14px">Plataformas</a>
+<a href="#" style="padding: 9px 10px; border-radius: 8px; color: #4a5462; font-weight: 500; font-size: 14px">Investimentos</a>
+<a href="#" style="padding: 9px 10px; border-radius: 8px; color: #4a5462; font-weight: 500; font-size: 14px">Fiscal e IPS</a>
+<a href="#" style="padding: 9px 10px; border-radius: 8px; color: #4a5462; font-weight: 500; font-size: 14px">Cópias</a>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; max-width: 1080px">
+
+<header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+<div>
+<p style="margin: 0; font-size: 13px; color: #5d6673">Fotografia de novembro · lida a 01/12/2026</p>
+<h1 style="margin: 2px 0 0; font-size: 24px; font-weight: 600; letter-spacing: -0.01em">Painel</h1>
+</div>
+<a href="#" style="background: #1e5a6e; color: #ffffff; padding: 11px 18px; border-radius: 8px; font-weight: 500; font-size: 14px">Fazer o check-in de 01/01</a>
+</header>
+
+<section aria-label="Património líquido" style="background: #ffffff; border: 1px solid #e6e8e3; border-radius: 14px; padding: 24px 28px; display: flex; flex-wrap: wrap; gap: 24px; align-items: stretch">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; color: #5d6673; font-weight: 500">Património líquido</span>
+<span style="font-size: 40px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1">52.410 €</span>
+<span style="font-size: 14px; color: #22784a; font-weight: 500">+1.284 € este mês (+2,5 %)</span>
+<span style="font-size: 13px; color: #5d6673">+9.870 € desde janeiro · dinheiro novo 860 €, rendimento 424 €</span>
+</div>
+<div style="flex: 2 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; gap: 6px; justify-content: flex-end">
+<button type="button" style="font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 6px; border: 1px solid #1e5a6e; background: #e6eff2; color: #123d4b">Este ano</button>
+<button type="button" style="font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 6px; border: 1px solid #e6e8e3; background: #ffffff; color: #4a5462">Desde o início</button>
+</div>
+<svg viewBox="0 0 400 120" preserveAspectRatio="none" role="img" aria-label="Evolução do património líquido, a subir ao longo do ano" style="width: 100%; height: 130px">
+<path d="M0,96 L36,92 L72,88 L109,90 L145,80 L181,74 L218,70 L254,62 L290,58 L327,46 L363,40 L400,30 L400,120 L0,120 Z" fill="#e6eff2"></path>
+<path d="M0,96 L36,92 L72,88 L109,90 L145,80 L181,74 L218,70 L254,62 L290,58 L327,46 L363,40 L400,30" fill="none" stroke="#1e5a6e" stroke-width="2" vector-effect="non-scaling-stroke"></path>
+</svg>
+<div style="display: flex; justify-content: space-between; font-size: 11px; color: #5d6673"><span>jan</span><span>abr</span><span>jul</span><span>nov</span></div>
+</div>
+</section>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+<div style="background: #ffffff; border: 1px solid #e6e8e3; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; color: #5d6673; font-weight: 500">Taxa de poupança · 11-2026</span>
+<span style="font-size: 26px; font-weight: 600">27 %</span>
+<span style="font-size: 12px; color: #5d6673">Receitas 2.460 € · despesas 1.800 €</span>
+</div>
+<div style="background: #ffffff; border: 1px solid #e6e8e3; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; color: #5d6673; font-weight: 500">Fundo de liberdade</span>
+<span style="font-size: 26px; font-weight: 600">11,8 meses</span>
+<div style="height: 6px; border-radius: 3px; background: #eef0ec; margin-top: 4px"><div style="width: 98%; height: 6px; border-radius: 3px; background: #22784a"></div></div>
+<span style="font-size: 12px; color: #5d6673">Alvo 12 meses · 1.800 €/mês</span>
+</div>
+<div style="background: #ffffff; border: 1px solid #e6e8e3; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; color: #5d6673; font-weight: 500">Investimento vs índice · ano</span>
+<span style="font-size: 26px; font-weight: 600">+7,9 %</span>
+<span style="font-size: 12px; color: #5d6673">Índice de referência +9,1 % · inflação 2,3 %</span>
+</div>
+<div style="background: #ffffff; border: 1px solid #e6e8e3; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; color: #5d6673; font-weight: 500">Imposto latente</span>
+<span style="font-size: 26px; font-weight: 600">312 €</span>
+<span style="font-size: 12px; color: #5d6673">Depois de impostos: 52.098 €</span>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+
+<section aria-labelledby="t-contas" style="flex: 3 1 420px; min-width: 0; background: #ffffff; border: 1px solid #e6e8e3; border-radius: 14px; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 id="t-contas" style="margin: 0; font-size: 16px; font-weight: 600">Contas</h2><a href="#" style="font-size: 13px">Gerir plataformas</a></div>
+<sc-for list="{{grupos}}" as="g" hint-placeholder-count="5">
+<div style="display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid #eef0ec">
+<div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 600"><span>{{g.nome}}</span><span>{{g.total}}</span></div>
+<sc-for list="{{g.linhas}}" as="l" hint-placeholder-count="2">
+<div style="display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding-left: 12px"><span style="color: #4a5462">{{l.nome}}</span><span style="display: flex; gap: 14px"><span style="font-size: 12px; color: {{l.corVar}}; min-width: 56px; text-align: right">{{l.var}}</span><span style="min-width: 84px; text-align: right">{{l.valor}}</span></span></div>
+</sc-for>
+</div>
+</sc-for>
+</section>
+
+<div style="flex: 2 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<section aria-labelledby="t-aloc" style="background: #ffffff; border: 1px solid #e6e8e3; border-radius: 14px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+<h2 id="t-aloc" style="margin: 0; font-size: 16px; font-weight: 600">Alocação</h2>
+<div style="display: flex; height: 12px; border-radius: 6px; overflow: hidden" aria-hidden="true">
+<div style="width: 51%; background: #1e5a6e"></div><div style="width: 29%; background: #5b9bb0"></div><div style="width: 13%; background: #b4d3dc"></div><div style="width: 7%; background: #d9a441"></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px">
+<div style="display: flex; justify-content: space-between"><span><span style="display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: #1e5a6e; margin-right: 8px"></span>Liquidez</span><span>51 % <span style="color: #5d6673">· alvo 40 %</span></span></div>
+<div style="display: flex; justify-content: space-between"><span><span style="display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: #5b9bb0; margin-right: 8px"></span>Investimento e P2P</span><span>29 % <span style="color: #5d6673">· alvo 35 %</span></span></div>
+<div style="display: flex; justify-content: space-between"><span><span style="display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: #b4d3dc; margin-right: 8px"></span>Reforma</span><span>13 % <span style="color: #5d6673">· alvo 15 %</span></span></div>
+<div style="display: flex; justify-content: space-between"><span><span style="display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: #d9a441; margin-right: 8px"></span>Aforro</span><span>7 % <span style="color: #5d6673">· alvo 10 %</span></span></div>
+</div>
+</section>
+
+<section aria-labelledby="t-atencao" style="background: #ffffff; border: 1px solid #e6e8e3; border-radius: 14px; padding: 20px 24px; display: flex; flex-direction: column; gap: 10px">
+<h2 id="t-atencao" style="margin: 0; font-size: 16px; font-weight: 600">Precisa de atenção</h2>
+<a href="#" style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px; padding: 10px 12px; border-radius: 8px; background: #fff3d1; color: #6b4900"><span>7 movimentos por classificar em 12-2026</span><span aria-hidden="true">›</span></a>
+<a href="#" style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px; padding: 10px 12px; border-radius: 8px; background: #f5f6f4; color: #17202e"><span>Juros dos créditos por confirmar no check-in de 01-2027</span><span aria-hidden="true">›</span></a>
+<a href="#" style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px; padding: 10px 12px; border-radius: 8px; background: #f5f6f4; color: #17202e"><span>Próximo check-in daqui a 22 dias</span><span aria-hidden="true">›</span></a>
+</section>
+</div>
+</div>
+
+<p style="margin: 0; font-size: 12px; color: #5d6673">Valores fictícios, só para mostrar a direção visual.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const up = '#22784a', down = '#b23b2e', neutro = '#5d6673';
+    return {
+      grupos: [
+        { nome: 'Liquidez', total: '23.440 €', linhas: [
+          { nome: 'Conta corrente', var: '−98 €', corVar: down, valor: '1.740 €' },
+          { nome: 'Fundo de liberdade', var: '+512 €', corVar: up, valor: '21.300 €' },
+          { nome: 'Numerário', var: '0 €', corVar: neutro, valor: '400 €' } ] },
+        { nome: 'Investimento e P2P', total: '13.330 €', linhas: [
+          { nome: 'Corretora A', var: '+188 €', corVar: up, valor: '2.950 €' },
+          { nome: 'Corretora B', var: '+64 €', corVar: up, valor: '1.480 €' },
+          { nome: 'P2P', var: '+221 €', corVar: up, valor: '8.900 €' } ] },
+        { nome: 'Reforma', total: '6.150 €', linhas: [
+          { nome: 'PPR A', var: '+96 €', corVar: up, valor: '3.200 €' },
+          { nome: 'PPR B', var: '+71 €', corVar: up, valor: '2.950 €' } ] },
+        { nome: 'Aforro', total: '3.100 €', linhas: [
+          { nome: 'Certificados de Aforro', var: '0 €', corVar: neutro, valor: '3.100 €' } ] },
+        { nome: 'Casa e créditos', total: '6.390 €', linhas: [
+          { nome: 'Casa', var: '0 €', corVar: neutro, valor: '175.000 €' },
+          { nome: 'Créditos', var: '+230 €', corVar: up, valor: '−168.610 €' } ] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
