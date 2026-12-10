@@ -106,6 +106,16 @@ pip install -r requirements.txt
 
 O ambiente virtual fica fora da pasta do projeto, onde o `scripts\pwm.bat` o procura.
 
+**Atualizar as dependências** (de vez em quando, nunca com pressa):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\atualizar_dependencias.ps1
+```
+
+Instala as versões mais recentes das dependências diretas (`requirements-diretas.txt`) num venv de teste à
+parte, corre os testes e só reescreve o `requirements.txt` se passarem todos, mostrando o que mudou. O venv da
+app só muda depois, com `pip install -r requirements.txt`.
+
 ## Utilização
 
 ```powershell
@@ -191,6 +201,7 @@ app/
 scripts/
   pwm.bat        arranque no Windows
   seed_demo.py   dados de demonstração
+  atualizar_dependencias.ps1 versões novas testadas num venv à parte antes de mudar requirements.txt
 tests/           testes (pytest)
 docs/capturas/   capturas de ecrã para este README
 ```

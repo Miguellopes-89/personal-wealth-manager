@@ -93,3 +93,6 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 - `app/copia_externa.py` — segunda cópia das cópias num disco externo (pasta `PWM-copias` na raiz de D: a Z:).
 - `app/main.py` — rotas web e middleware que só aceita pedidos locais.
 - `scripts/pwm.bat` — arranque no Windows (venv em `%LOCALAPPDATA%\pwm\venv`, backup, abre o browser).
+- `scripts/atualizar_dependencias.ps1` — atualiza dependências: venv de teste (`%LOCALAPPDATA%\pwm\venv-teste`) com as
+  versões mais recentes de `requirements-diretas.txt`, `pytest`, e só então reescreve `requirements.txt` (UTF-8 sem BOM).
+  Uma dependência direta nova entra nos dois ficheiros.

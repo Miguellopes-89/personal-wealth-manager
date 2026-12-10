@@ -51,7 +51,8 @@ tardio a 02/08, para mostrar a fase 2); setembro fica sem check-in e com 2 movim
 saldo da demo passam a ter `data_leitura`. Movimentos fixos nunca nos dias 1-2 (iam antes do tardio na cadeia). README
 com o extrato. Testes (+4) em `test_seed_demo.py`. Verificado no browser com uma base de demonstração temporária.
 
-**Fase 4 — commit por confirmar (push dito pelo dono).** O aviso `StarletteDeprecationWarning` vinha do
+**Fase 4 — commit a seguir a `bc05a80`** (no fecho, o `git status` mostrou que a fase 4 ainda não tinha commit; o
+registo técnico seguiu antes dela). O aviso `StarletteDeprecationWarning` vinha do
 `starlette.testclient`, que prefere `httpx2` (autor do `httpx`, repositório `pydantic/httpx2`; está nos extras "full"
 do Starlette). Novo `requirements-diretas.txt` (7 dependências diretas, sem versão) e
 `scripts/atualizar_dependencias.ps1` (PowerShell 5.1, ficheiro com BOM por causa dos acentos): venv de teste em
@@ -60,8 +61,7 @@ do Starlette). Novo `requirements-diretas.txt` (7 dependências diretas, sem ver
 Starlette 1.10.0, Uvicorn 0.56.0, `httpx`/`httpcore` → `httpx2`/`httpcore2`, `certifi` sai, `truststore` entra). Num
 venv novo com o `requirements.txt` novo: 919 passed, sem avisos.
 
-**Por confirmar:** o hash do commit da fase 4 e o `pytest -q` no venv da app depois do `pip install` (o dono disse
-"feito", sem output colado); os 97,57 € de 11-2026 explicados quando houver o extrato de dezembro; as capturas do
+**Por confirmar:** o `pytest -q` no venv da app depois do `pip install -r requirements.txt`; os 97,57 € de 11-2026 explicados quando houver o extrato de dezembro; as capturas do
 README (antigas, sem o extrato).
 
 **Ficheiros:** `app/extrato_conferencia.py`, `app/templates/extrato.html`, `tests/test_extrato_saldo_referencia.py`,

@@ -1,0 +1,10 @@
+# Dependências diretas do PWM, sem versão fixa. Só as usa scripts\atualizar_dependencias.ps1, que instala as
+# versões mais recentes num venv de teste, corre o pytest e, se tudo passar, reescreve requirements.txt (as
+# versões exatas de tudo, incluindo as dependências das dependências). A app instala sempre de requirements.txt.
+fastapi          # web
+uvicorn          # servidor local
+Jinja2           # templates
+python-multipart # formulários (FastAPI)
+xlrd             # leitura do extrato .xls do banco
+pytest           # testes
+httpx2           # cliente HTTP do TestClient (Starlette); substitui o httpx
