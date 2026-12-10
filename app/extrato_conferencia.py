@@ -20,6 +20,10 @@ soma dos aportes das plataformas de destino. Uma plataforma só pode ser destino
 `extrato_conta_id`) tem o saldo lido na data da leitura; compara-se com o saldo corrido do extrato no **fim do dia
 anterior** à leitura. Só se compara quando um extrato carregado foi gerado nesse dia ou depois (senão podem faltar
 movimentos). Uma diferença é aviso, nunca bloqueia: é a melhor verificação de que o extrato está completo.
+Quando não bate, segue-se o saldo corrido pelos movimentos dos dias a seguir (até `DIAS_LANCAMENTO_TARDIO` depois da
+leitura): se o saldo do check-in aparecer nessa cadeia, a diferença são movimentos que o banco já descontava no saldo
+lido mas só lançou depois (compras do fim de semana ou do dia 1, lançadas no dia útil seguinte). Mostra-se como
+explicada, com a contagem, o total e as datas desses movimentos.
 """
 from __future__ import annotations
 
@@ -159,6 +163,19 @@ class SaldoConta:
     checkin_cent: int | None = None
     extrato_cent: int | None = None
     motivo: str | None = None  # porque não se compara (falta o registo, a data, ou o extrato não chega lá)
+    # movimentos lançados depois do dia anterior à leitura que explicam a diferença (já estavam no saldo lido)
+    tardios: int = 0
+    tardios_cent: int = 0  # soma desses movimentos (negativo = saídas)
+    tardios_ate: str | None = None  # AAAA-MM-DD do último deles
+
+    @property
+    def explicada(self) -> bool:
+        """A diferença é exatamente a de movimentos lançados depois da leitura."""
+        return self.tardios > 0
+
+    @property
+    def tardios_ate_texto(self) -> str:
+        return _ddmmaaaa(self.tardios_ate) if self.tardios_ate else ""
 
     @property
     def leitura_texto(self) -> str:
@@ -220,7 +237,44 @@ def saldo_conta(conn: sqlite3.Connection, mes: str) -> SaldoConta:
     extrato = saldo_no_fim_do_dia(conn, dia)
     if extrato is None:
         return replace(base, motivo=f"o extrato não tem movimentos até {_ddmmaaaa(dia)}")
-    return replace(base, extrato_cent=extrato)
+    resultado = replace(base, extrato_cent=extrato)
+    if extrato != registo["saldo_cent"]:
+        ate = (leitura + timedelta(days=DIAS_LANCAMENTO_TARDIO)).isoformat()
+        tardios = _lancados_depois(conn, dia, ate, extrato, registo["saldo_cent"])
+        if tardios:
+            resultado = replace(resultado, tardios=len(tardios),
+                                tardios_cent=sum(r["montante_cent"] for r in tardios),
+                                tardios_ate=tardios[-1]["data_operacao"])
+    return resultado
+
+
+DIAS_LANCAMENTO_TARDIO = 4  # cobre um fim de semana prolongado (ex.: leitura num sábado, lançamento na terça)
+MAX_TARDIOS = 30
+
+
+def _lancados_depois(conn: sqlite3.Connection, dia: str, ate: str, inicio_cent: int, alvo_cent: int) -> list:
+    """Movimentos depois de `dia` (até `ate`, inclusive) que levam o saldo de `inicio_cent` a `alvo_cent`.
+
+    Segue a cadeia do saldo corrido (cada movimento parte do saldo deixado pelo anterior), pela ordem das datas;
+    devolve a sequência mais curta que chega ao alvo, ou [] se a cadeia não chegar lá ou se partir.
+    """
+    linhas = conn.execute(
+        "SELECT data_operacao, montante_cent, saldo_cent FROM extrato_movimentos "
+        "WHERE data_operacao > ? AND data_operacao <= ? ORDER BY data_operacao, id", (dia, ate)).fetchall()
+    restantes = list(linhas)
+    saldo, cadeia = inicio_cent, []
+    while restantes and len(cadeia) < MAX_TARDIOS:
+        primeiro_dia = restantes[0]["data_operacao"]
+        seguinte = next((r for r in restantes if r["data_operacao"] == primeiro_dia
+                         and r["saldo_cent"] - r["montante_cent"] == saldo), None)
+        if seguinte is None:
+            return []
+        restantes.remove(seguinte)
+        cadeia.append(seguinte)
+        saldo = seguinte["saldo_cent"]
+        if saldo == alvo_cent:
+            return cadeia
+    return []
 
 
 def _ddmmaaaa(iso: str) -> str:

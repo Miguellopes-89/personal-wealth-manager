@@ -150,6 +150,45 @@ def test_saldo_sem_registo_sem_data_ou_extrato_curto(conn):
     assert "não chega ao fim de 31-10-2026" in s.motivo and s.extrato_cent is None
 
 
+def test_diferenca_explicada_por_movimento_lancado_depois_da_leitura(conn, conta):
+    # leitura a 04/10 (fictícia): fim de 03/10 = 2.700,00; o check-in leu 2.650,00 porque o banco já descontava
+    # o movimento que só foi lançado a 05/10
+    _registo(conn, conta, "2026-11", 265000, data_leitura="2026-10-04")
+    s = ec.saldo_conta(conn, "2026-10")
+    assert s.extrato_cent == 270000 and s.diferenca_cent == 5000
+    assert s.explicada and (s.tardios, s.tardios_cent, s.tardios_ate) == (1, -5000, "2026-10-05")
+    assert s.tardios_ate_texto == "05-10-2026"
+
+
+def test_diferenca_sem_explicacao_quando_a_cadeia_nao_chega_ao_check_in(conn, conta):
+    _registo(conn, conta, "2026-11", 260000, data_leitura="2026-10-04")
+    s = ec.saldo_conta(conn, "2026-10")
+    assert s.diferenca_cent == 10000 and not s.explicada and s.tardios == 0
+
+
+def test_movimentos_demasiado_depois_da_leitura_nao_explicam(conn, conta):
+    # leitura a 14/10: o movimento de 20/10 fica fora da janela de DIAS_LANCAMENTO_TARDIO
+    _registo(conn, conta, "2026-11", 267000, data_leitura="2026-10-14")
+    s = ec.saldo_conta(conn, "2026-10")
+    assert s.diferenca_cent == -2000 and not s.explicada
+
+
+def test_varios_movimentos_tardios_no_mesmo_dia_pela_cadeia(conn):
+    _gravar(conn, [("2026-10-01", "Ordenado Empresa A", 200000, "Salário 1")])  # fim de 01/10: 3.000,00
+    imp = conn.execute("SELECT id FROM extrato_importacoes").fetchone()[0]
+    with conn:  # gravados pela ordem inversa da cadeia: 3.000,00 -> 2.970,00 -> 2.950,00 -> 2.900,00
+        for desc, montante, saldo in (("Loja Z", -5000, 290000), ("Loja Y", -2000, 295000),
+                                      ("Loja X", -3000, 297000)):
+            conn.execute(
+                "INSERT INTO extrato_movimentos (importacao_id, data_operacao, data_valor, descricao, montante_cent, "
+                "saldo_cent) VALUES (?, '2026-10-03', '2026-10-03', ?, ?, ?)", (imp, desc, montante, saldo))
+    pid = _plataforma(conn, "Conta à ordem fictícia")
+    configuracao.definir_conta_extrato(conn, pid)
+    _registo(conn, pid, "2026-11", 295000, data_leitura="2026-10-02")
+    s = ec.saldo_conta(conn, "2026-10")
+    assert (s.tardios, s.tardios_cent, s.tardios_ate) == (2, -5000, "2026-10-03")
+
+
 def test_conta_principal_nao_aparece_nos_aportes_sem_ligacao(conn, conta):
     _registo(conn, conta, "2026-11", 267000, aporte_cent=5000, data_leitura="2026-11-01")
     outra = _plataforma(conn, "Plataforma P", "investimento")
@@ -291,6 +330,19 @@ def test_ecra_escolhe_a_conta_e_mostra_o_saldo(cliente):
 
     r = cliente.post("/extrato/conta", data={"conta": ""})
     assert r.status_code == 200 and _base(configuracao.obter_conta_extrato) is None
+
+
+def test_ecra_mostra_a_diferenca_explicada_como_bate(cliente):
+    def preparar(conn):
+        _gravar(conn)
+        pid = _plataforma(conn, "Conta à ordem fictícia")
+        configuracao.definir_conta_extrato(conn, pid)
+        _registo(conn, pid, "2026-11", 265000, data_leitura="2026-10-04")
+    _base(preparar)
+    secao = cliente.get("/extrato?mes=2026-10").text.split('id="saldo-conta"')[1]
+    assert "já descontava 1 movimento(s)" in secao and "-50,00 €" in secao
+    assert "depois de 05-10-2026" in secao and "+50,00 €" not in secao
+    assert "Diferença = extrato − check-in" not in secao
 
 
 def test_painel_diz_de_onde_vem_a_referencia(cliente):

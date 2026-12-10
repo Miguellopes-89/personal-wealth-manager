@@ -204,12 +204,16 @@
       <td class="num">{{ sc.extrato_cent|eur }}</td>
       <td class="num">{{ sc.checkin_cent|eur }}</td>
       {% set dif = sc.diferenca_cent %}
-      <td class="num">{% if dif == 0 %}<span class="pos">bate</span>{% else %}<span class="neg">{{ '+' if dif > 0 }}{{ dif|eur }}</span>{% endif %}</td>
+      <td class="num">{% if dif == 0 %}<span class="pos">bate</span>{% elif sc.explicada %}<span class="pos">bate</span><div class="sub">depois de {{ sc.tardios_ate_texto }}</div>{% else %}<span class="neg">{{ '+' if dif > 0 }}{{ dif|eur }}</span>{% endif %}</td>
     </tr>
   </tbody>
 </table>
 </div>
-{% if sc.diferenca_cent %}<p class="sub">Diferença = extrato − check-in. Se o saldo foi lido no dia da leitura
+{% if sc.explicada %}<p class="sub">O saldo lido no check-in já descontava {{ sc.tardios }} movimento(s)
+  ({{ sc.tardios_cent|eur }}) que o banco só lançou até {{ sc.tardios_ate_texto }}: compras do fim de semana ou do
+  dia da leitura, lançadas no dia útil seguinte. Depois deles o saldo do extrato é igual ao do check-in, por isso não
+  falta nada.</p>
+{% elif sc.diferenca_cent %}<p class="sub">Diferença = extrato − check-in. Se o saldo foi lido no dia da leitura
   depois de algum movimento desse dia, a diferença é esse movimento; se não, confirme se falta um extrato ou se o
   saldo do check-in foi bem escrito. É só um aviso: nada foi alterado.</p>{% endif %}
 {% endif %}
