@@ -21,6 +21,55 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 10/12/2026 — acertos-dados-reais-demo-e-dependencias-pwm
+Esquema **v10** (sem mudança) · 919 testes (910 + 9), corridos pelo Claude no venv do Windows
+
+**Objetivo:** resolver por fases os pendentes da sessão 32: conferir com os dados reais o que as fases 5 fizeram,
+corrigir o que aparecesse, fase 6 do extrato e rotina de dependências.
+
+**Fase 1 — dados reais (sem código).** Com as capturas do dono: o crédito habitação mostrava 506,24 € (= 465,94 € +
+40,30 € do "Credito Consumo C/hipoteca", que é o Seguro Multifunções), e o Seguro Multifunções tinha o seguro
+multirriscos da casa (29,39 €). O dono corrigiu as duas regras, criou a categoria "Seguro da casa" (sem ligação) e
+reclassificou os movimentos de 10 e 11-2026. Sem isto, a partir do check-in de 02-2027 os juros sairiam errados (um
+com +40,30 €, o outro negativo). "Juros por confirmar" em 10 e 11-2026 é o esperado: os créditos só entram no check-in
+a partir de 01-2027. As diferenças de outubro na conferência vêm provavelmente do primeiro check-in (13/10) (deduzido).
+
+**Fase 2 — commit `76e29a6`.** `extrato_conferencia.saldo_conta`: quando o saldo do check-in não bate com o fim do dia
+anterior à leitura, `_lancados_depois` segue a cadeia do saldo corrido pelos movimentos até `DIAS_LANCAMENTO_TARDIO` (4)
+dias depois da leitura (no máximo `MAX_TARDIOS`, 30); se chegar exatamente ao saldo do check-in, `SaldoConta` ganha
+`tardios`, `tardios_cent`, `tardios_ate` e `explicada`. O ecrã mostra "bate · depois de DD-MM-AAAA" e explica (compras
+que o banco já descontava no saldo lido mas só lançou no dia útil seguinte). Cadeia partida ou sem chegar ao alvo: a
+diferença continua a vermelho. Caso real: o check-in de 01/11 (1.640,58 €) é o saldo depois de 5 movimentos lançados a
+02/11 (−98,78 €), verificado com os extratos reais numa base em memória. Testes (+5) em
+`test_extrato_saldo_referencia.py`.
+
+**Fase 3 — commit `31a212f` (fase 6 da especificação).** `scripts/seed_demo.py`: extrato fictício da Conta Corrente de
+07 a 09-2026 (gerado a 01/10), 22 regras, categorias ligadas às plataformas da demo, rota "Corretoras" pela Conta
+Trânsito, Conta Principal escolhida. A mercearia do dia 20 de agosto e setembro acerta o saldo do fim do mês (o de julho
+é fixo); um teste mantém-na entre −300 € e −800 €. Julho e agosto conferem com os check-ins (julho com um movimento
+tardio a 02/08, para mostrar a fase 2); setembro fica sem check-in e com 2 movimentos por classificar. Os registos só de
+saldo da demo passam a ter `data_leitura`. Movimentos fixos nunca nos dias 1-2 (iam antes do tardio na cadeia). README
+com o extrato. Testes (+4) em `test_seed_demo.py`. Verificado no browser com uma base de demonstração temporária.
+
+**Fase 4 — commit por confirmar (push dito pelo dono).** O aviso `StarletteDeprecationWarning` vinha do
+`starlette.testclient`, que prefere `httpx2` (autor do `httpx`, repositório `pydantic/httpx2`; está nos extras "full"
+do Starlette). Novo `requirements-diretas.txt` (7 dependências diretas, sem versão) e
+`scripts/atualizar_dependencias.ps1` (PowerShell 5.1, ficheiro com BOM por causa dos acentos): venv de teste em
+`%LOCALAPPDATA%\pwm\venv-teste`, versões mais recentes, `pytest`, e só com tudo a passar reescreve `requirements.txt`
+(UTF-8 sem BOM, antes tinha BOM) e mostra o que mudou. Corrida nesta sessão: 19 versões novas (FastAPI 0.166.0,
+Starlette 1.10.0, Uvicorn 0.56.0, `httpx`/`httpcore` → `httpx2`/`httpcore2`, `certifi` sai, `truststore` entra). Num
+venv novo com o `requirements.txt` novo: 919 passed, sem avisos.
+
+**Por confirmar:** o hash do commit da fase 4 e o `pytest -q` no venv da app depois do `pip install` (o dono disse
+"feito", sem output colado); os 97,57 € de 11-2026 explicados quando houver o extrato de dezembro; as capturas do
+README (antigas, sem o extrato).
+
+**Ficheiros:** `app/extrato_conferencia.py`, `app/templates/extrato.html`, `tests/test_extrato_saldo_referencia.py`,
+`scripts/seed_demo.py`, `tests/test_seed_demo.py`, `README.md`, `requirements.txt`, `requirements-diretas.txt` (novo),
+`scripts/atualizar_dependencias.ps1` (novo), `CLAUDE.md`, este registo.
+
+---
+
 ## Sessão 09/12/2026 — extrato-fase-5-cartao-ultimo-mes-pwm
 Esquema **v10** (sem mudança) · 910 testes (907 + 3), corridos pelo Claude num venv à parte (Windows)
 
