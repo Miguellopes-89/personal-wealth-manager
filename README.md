@@ -5,9 +5,10 @@ num único ecrã e vês logo o resultado (ganho do mês, avisos), sem passar por
 
 Os dados ficam na tua máquina, numa base de dados SQLite. Não há contas, nem serviços externos, nem CDN.
 
-> **Estado:** versão 1 completa: painel, check-in mensal, gestão de plataformas, cópia de segurança e restauro,
-> com o design final. Em uso desde outubro de 2026. Versão 2 em curso: cobertura do fundo de liberdade, registo
-> dos depósitos do Desafio das 52 semanas e comparação com índices feitos; metas de poupança adiadas.
+> **Estado:** em uso desde outubro de 2026. Painel, check-in mensal, plataformas, cópias e restauro; fundo de
+> liberdade, Desafio das 52 semanas, índices, Certificados de Aforro, créditos e casa, IPS e visão fiscal; e o
+> extrato mensal da conta à ordem (receitas, despesas por categoria, taxa de poupança e conferência com o
+> check-in). Metas de poupança adiadas.
 
 ![Painel](docs/capturas/painel.png)
 
@@ -45,6 +46,16 @@ As capturas usam os dados fictícios da demonstração (ver abaixo).
 - **Fiscal** (`/fiscal`): custo de aquisição de cada plataforma numa data e a taxa de imposto; os aportes
   seguintes somam-se ao custo. Mostra o ganho ainda não realizado, o imposto latente e, no painel, o património
   líquido depois de impostos. É uma estimativa, não uma declaração de IRS.
+- **Extrato da conta à ordem** (`/extrato`): carrega o extrato `.xls` do banco (o ficheiro não fica guardado),
+  sem duplicar movimentos já gravados e com aviso de buracos entre extratos. Cada movimento recebe uma categoria
+  (Tipo › Grupo › Categoria, editáveis em `/extrato/categorias`) por regras (`/extrato/regras`, "o descritivo
+  contém…") ou à mão na revisão (`/extrato/revisao`). Por mês: receitas, despesas, **taxa de poupança** =
+  (receitas − despesas) ÷ receitas, despesa por categoria contra o mês anterior e a média, e evolução. As
+  prestações dos créditos separam-se em juros (despesa) e capital (poupança) com o check-in seguinte. A
+  **conferência** compara o que saiu para cada plataforma (ou rota, `/extrato/rotas`, quando o dinheiro passa por
+  uma conta intermédia) com os aportes do check-in, e o saldo lido no check-in com o do extrato (reconhece as
+  compras que o banco só lança depois da leitura). Nunca altera o check-in. Com 6 meses completos, a média das
+  despesas passa a ser a despesa de referência do fundo de liberdade; o painel mostra o último mês completo.
 - **Plataformas** (`/plataformas`): criar, editar, desativar e reativar (com o plano mensal ou o Desafio das
   52 semanas). Só se desativa uma conta fechada: primeiro grava-se no check-in o saldo 0, com o levantamento
   como aporte negativo (e o mesmo valor como aporte no destino). O histórico fica no painel. Só se apaga uma
@@ -115,8 +126,10 @@ A base de dados fica em `%LOCALAPPDATA%\pwm\pwm.db`. Variáveis de ambiente:
 
 ### Experimentar com dados de demonstração
 
-A demonstração usa plataformas e valores fictícios, numa base e numa pasta de cópias à parte. O script recusa-se
-a correr sem estas duas variáveis, para nunca misturar a demo com dados reais:
+A demonstração usa plataformas e valores fictícios, numa base e numa pasta de cópias à parte: três check-ins
+(07 a 09-2026) e um extrato de julho a setembro já classificado por regras, com a conferência a bater em julho e
+agosto e dois movimentos de setembro por classificar na revisão. O script recusa-se a correr sem estas duas
+variáveis, para nunca misturar a demo com dados reais:
 
 ```powershell
 $env:PWM_DB = "$env:LOCALAPPDATA\pwm\demo.db"
@@ -160,11 +173,15 @@ app/
   plataformas.py gestão das plataformas, sem web
   calc.py        cálculo do ganho e dos avisos
   planos.py      Desafio das 52 semanas e verificação do rendimento
-  configuracao.py valores editáveis na app (despesa mensal de referência)
+  configuracao.py valores editáveis na app (despesa mensal de referência, conta do extrato)
   ips.py         IPS, classes de ativo e alocação por classe, sem web
   fiscal.py      custo de aquisição e imposto latente, sem web
+  extrato.py     leitura do .xls do banco e gravação sem duplicados, sem web
+  classificacao.py categorias, regras e revisão dos movimentos, sem web
+  extrato_resumo.py resumo do mês, despesa por categoria, créditos e despesa de referência, sem web
+  extrato_conferencia.py rotas e conferência com o check-in (aportes e saldo), sem web
   web.py         templates e filtros partilhados pelos ecrãs
-  rotas_ips.py, rotas_fiscal.py  ecrãs /ips e /fiscal
+  rotas_*.py     ecrãs /ips, /fiscal, /extrato e subecrãs
   db.py          ligação, esquema e migrações (SQLite)
   backup.py      cópia de segurança em CSV
   copia_externa.py segunda cópia num disco externo (pasta PWM-copias)

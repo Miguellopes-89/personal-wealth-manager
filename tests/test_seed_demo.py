@@ -98,3 +98,41 @@ def test_demo_tem_certificados_de_aforro_com_simulacao(conn):
     assert r is not None and len(r.projecoes) == 1 and r.taxa_atual == 2800
     p = r.projecoes[0]
     assert p.valor_final_cent["minimo"] < p.valor_final_cent["atual"] < p.valor_final_cent["maximo"]
+
+
+# --- extrato fictício (fase 6 do extrato) ---------------------------------------------------------------------------
+
+def test_demo_tem_extrato_de_tres_meses_completos(conn):
+    from app import extrato_resumo as er
+    seed_demo.carregar(conn)
+    assert er.meses_completos(conn) == set(seed_demo.EXTRATO_MESES)
+    for mes in seed_demo.EXTRATO_MESES:
+        r = er.resumo_mes(conn, mes)
+        assert r.receitas_cent > r.despesas_cent > 0, mes
+
+
+def test_demo_mercearia_que_acerta_o_saldo_e_plausivel(conn):
+    mercearia = [c for _d, desc, c in seed_demo._movimentos_do_extrato() if desc == seed_demo.EXTRATO_MERCEARIA]
+    assert len(mercearia) == len(seed_demo.EXTRATO_MESES)
+    assert all(-80000 < c < -30000 for c in mercearia)
+
+
+def test_demo_conferencia_bate_nos_meses_com_check_in(conn):
+    from app import extrato_conferencia as ec
+    seed_demo.carregar(conn)
+    for mes in seed_demo.EXTRATO_MESES[:2]:
+        cf = ec.conferencia(conn, mes)
+        assert cf.linhas and all(l.diferenca_cent == 0 for l in cf.linhas), mes
+        assert not cf.sem_ligacao
+    julho, agosto = (ec.saldo_conta(conn, m) for m in seed_demo.EXTRATO_MESES[:2])
+    assert julho.explicada and julho.tardios == 1 and julho.tardios_ate == "2026-08-02"
+    assert agosto.diferenca_cent == 0
+    setembro = ec.conferencia(conn, seed_demo.EXTRATO_MESES[2])
+    assert all(l.checkin_cent is None for l in setembro.linhas)
+    assert "sem o check-in de 10-2026" in setembro.saldo.motivo
+
+
+def test_demo_deixa_dois_movimentos_para_a_revisao(conn):
+    from app import classificacao
+    seed_demo.carregar(conn)
+    assert {m.mes: m.pendentes for m in classificacao.meses(conn)} == {"2026-07": 0, "2026-08": 0, "2026-09": 2}
