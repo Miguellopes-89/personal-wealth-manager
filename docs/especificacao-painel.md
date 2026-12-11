@@ -65,7 +65,8 @@ Em cada fase: `pytest` (o número do dono no Windows é o que conta), browser co
   em `/planos` (decisão do dono); comparação com índices em `/indices`. Detalhe no registo técnico.
 - **Decidido pelo dono:** o gráfico "De onde veio o crescimento" e a cobertura do fundo com o campo da despesa de
   referência ficam no painel, numa secção "Mais detalhe" no fim.
-- **Falta:** fase 5 (capturas do README).
+- **Feito a 11/12/2026 (continuação):** fase 5, capturas do README com a demonstração (`docs/capturas/`, com
+  `extrato.png` nova).
 - O indicador do índice usa o ano civil e, sem dois valores do índice no ano, "desde o início".
 
 ## 7. Por confirmar

@@ -21,6 +21,31 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 11/12/2026 (continuação) — capturas-readme-painel-novo-pwm
+Esquema **v10** (sem mudança) · 940 testes, corridos pelo Claude no venv do Windows
+
+**Objetivo:** fase 5 de `docs/especificacao-painel.md` (capturas novas para o README).
+
+**Capturas** (`docs/capturas/`): `painel.png` (1280×1000), `checkin.png` (check-in de 09-2026, 1280×820),
+`plataformas.png` (1280×820), `painel-telemovel.png` (390×844) e a nova `extrato.png` (`/extrato`, 09-2026,
+1280×820). Tiradas com o Edge sem janela (`--headless=new --screenshot`) sobre a demonstração (`seed_demo`) numa base,
+pasta de cópias e pasta de cópia externa temporárias (`PWM_DB`, `PWM_BACKUP`, `PWM_COPIA_EXTERNA`), para o aviso do
+disco externo não aparecer e nada tocar na base real nem na pen. O Edge sem janela não desce abaixo de ~500 px de
+largura: a captura estreita tira-se com a página num `iframe` de 390 px e recorta-se a imagem.
+
+**README:** tabela das capturas em 2×2 (check-in, extrato, plataformas, janela estreita); descrição do painel
+reescrita para os cinco blocos e "Mais detalhe"; novo item `/planos`; a comparação com índices passa para o item
+de `/indices`; o Aforro deixou de dizer "também no painel".
+
+**Correção visual:** no check-in, a coluna "Mês anterior" partia o "€" para a linha de baixo (ex.: "2.185,00 / €").
+`.checkin .ref` passa a `white-space: nowrap` (`app/static/css/pwm.css`). **Verificado:** browser a 1280 e 390 px,
+sem scroll horizontal.
+
+**Ficheiros:** `README.md`, `docs/capturas/*.png`, `app/static/css/pwm.css`, `docs/especificacao-painel.md`,
+`docs/registo-tecnico.md`.
+
+---
+
 ## Sessão 11/12/2026 — painel-redesenhado-e-ecra-planos-pwm
 Esquema **v10** (sem mudança) · 940 testes (919 + 21), corridos pelo Claude no venv do Windows
 
@@ -65,6 +90,9 @@ cobertura do fundo de liberdade com o campo da despesa mensal de referência.
 **Verificado:** browser com a base de demonstração (`seed_demo`, base temporária) a 1280 e 420 px, sem scroll
 horizontal nem erros de JavaScript em `/`, `/planos` e `/indices`; o "€" já não parte para a linha de baixo nas
 tabelas de `/planos` e da comparação. **Por confirmar:** o aspeto com os dados reais.
+
+**Commits** (confirmados com `git log` na sessão de 11/12, continuação): `b40a937` (painel em 5 blocos, `/planos`,
+comparação em `/indices`) e `1fa4612` ("Mais detalhe" fica no painel).
 
 ---
 

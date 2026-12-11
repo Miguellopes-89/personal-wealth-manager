@@ -12,31 +12,39 @@ Os dados ficam na tua máquina, numa base de dados SQLite. Não há contas, nem 
 
 ![Painel](docs/capturas/painel.png)
 
-| Check-in mensal | Plataformas | Janela estreita |
-|---|---|---|
-| ![Check-in mensal](docs/capturas/checkin.png) | ![Plataformas](docs/capturas/plataformas.png) | ![Painel numa janela estreita](docs/capturas/painel-telemovel.png) |
+| Check-in mensal | Extrato da conta à ordem |
+|---|---|
+| ![Check-in mensal](docs/capturas/checkin.png) | ![Extrato da conta à ordem](docs/capturas/extrato.png) |
+
+| Plataformas | Janela estreita |
+|---|---|
+| ![Plataformas](docs/capturas/plataformas.png) | ![Painel numa janela estreita](docs/capturas/painel-telemovel.png) |
 
 As capturas usam os dados fictícios da demonstração (ver abaixo).
 
 ## O que já faz
 
-- **Painel** (`/`): património total, variação face ao mês anterior e ganho do mês; evolução do património
-  em linha (total, categorias na legenda, filtro "Este ano" / "Desde o início"), de onde veio o crescimento no período (dinheiro novo vs rendimento,
-  com barras por mês), alocação (poupança, investimento, reforma), a lista das plataformas agrupada por categoria
-  (saldo, ganho, aporte real vs plano), a cobertura do fundo de liberdade (quantos meses de despesas paga,
-  com a despesa mensal de referência editável no próprio painel) e o progresso do Desafio das 52 semanas
-  (confirmados, em falta e por confirmar). Comparação com índices: a rentabilidade de uma categoria ou do
-  património todo, sem contar com os aportes, contra a variação de cada índice no mesmo período. Gráficos com Chart.js guardado
-  localmente.
+- **Painel** (`/`), em cinco blocos: (1) património líquido, variação face ao mês anterior dividida em dinheiro
+  novo e rendimento, variação desde o início do ano e gráfico da evolução ("Este ano" / "Desde o início");
+  (2) quatro indicadores com link para o detalhe: taxa de poupança do último mês completo, fundo de liberdade em
+  meses de despesas, investimento vs índice e imposto latente; (3) contas agrupadas por categoria com a variação do
+  mês; (4) alocação por classe de ativo contra os alvos do IPS; (5) "Precisa de atenção" (check-in por fazer,
+  aportes abaixo do plano, movimentos por classificar, alocação fora da margem…). Em "Mais detalhe": de onde veio
+  o crescimento (dinheiro novo vs rendimento, com barras por mês) e a cobertura do fundo de liberdade com a
+  despesa mensal de referência editável. Gráficos com Chart.js guardado localmente.
+- **Planos e Desafio** (`/planos`): aportes do mês das plataformas com plano (cumprido ou em falta) e o progresso
+  do Desafio das 52 semanas (confirmados, em falta e por confirmar).
 - **Check-in mensal** (`/checkin`): uma linha por plataforma, com o saldo do mês anterior só como
   referência e o aporte pré-preenchido pelo plano (no Desafio das 52 semanas, uma caixa por domingo em
   aberto, agrupadas por mês). Grava tudo ou nada, e mostra o ganho do mês e os avisos
   logo a seguir. Regravar um mês atualiza-o, não duplica. Por baixo, o valor de cada índice de referência nesse mês.
 - **Índices** (`/indices`): índices de referência (preço de um ETF, nível de um índice, inflação), cada um
-  comparado com uma categoria ou com o património todo; criar, editar, desativar, apagar.
+  comparado com uma categoria ou com o património todo; criar, editar, desativar, apagar. A comparação mostra
+  a rentabilidade da categoria ou do património todo, sem contar com os aportes, contra a variação de cada
+  índice no mesmo período.
 - **Certificados de Aforro** (`/aforro`): subscrições da série E como no extrato (data, unidades, valor
   unitário) e simulação do valor no vencimento, líquido de IRS, com a taxa base a 0 %, à atual e ao teto
-  (3,5 %). Também no painel.
+  (3,5 %).
 - **IPS e classes de ativo** (`/ips`): um IPS mínimo (objetivos, horizonte, tolerância ao risco, regras de
   decisão, com a data da última revisão) e, por classe de ativo (ações, obrigações, ouro, liquidez, crédito P2P,
   cripto, outros), um alvo em % com margem opcional. A composição de cada plataforma escreve-se em % (ex.: uma
@@ -55,7 +63,7 @@ As capturas usam os dados fictícios da demonstração (ver abaixo).
   **conferência** compara o que saiu para cada plataforma (ou rota, `/extrato/rotas`, quando o dinheiro passa por
   uma conta intermédia) com os aportes do check-in, e o saldo lido no check-in com o do extrato (reconhece as
   compras que o banco só lança depois da leitura). Nunca altera o check-in. Com 6 meses completos, a média das
-  despesas passa a ser a despesa de referência do fundo de liberdade; o painel mostra o último mês completo.
+  despesas passa a ser a despesa de referência do fundo de liberdade; o painel mostra a taxa de poupança do último mês completo.
 - **Plataformas** (`/plataformas`): criar, editar, desativar e reativar (com o plano mensal ou o Desafio das
   52 semanas). Só se desativa uma conta fechada: primeiro grava-se no check-in o saldo 0, com o levantamento
   como aporte negativo (e o mesmo valor como aporte no destino). O histórico fica no painel. Só se apaga uma
