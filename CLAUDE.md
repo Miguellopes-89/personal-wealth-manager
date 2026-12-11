@@ -89,11 +89,14 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 - `app/extrato_conferencia.py` — extrato, fase 5: rotas (conta intermédia e plataformas de destino) e conferência do mês M
   com os aportes do check-in de M+1 (só lê) e saldo da Conta Principal (`saldo_conta`; a plataforma está em
   `configuracao.obter_conta_extrato`); ecrã `/extrato/rotas` em `app/rotas_conferencia.py`, conferência em `/extrato`.
-- `app/web.py` — templates, filtros e cópia depois de gravar, partilhados por `main.py` e pelos ecrãs em `app/rotas_*.py`
-  (ecrãs novos vão para um `rotas_<ecrã>.py` com `APIRouter`, para o `main.py` não crescer mais).
+- `app/web.py` — templates, filtros, avisos do ganho (`AVISOS`) e cópia depois de gravar, partilhados pelos ecrãs em
+  `app/rotas_*.py` (ecrãs novos vão para um `rotas_<ecrã>.py` com `APIRouter`, incluído em `main.py`).
+- `app/rotas_painel.py` (`/` e despesa de referência), `rotas_checkin.py`, `rotas_plataformas.py` (com `/categorias`),
+  `rotas_indices.py`, `rotas_aforro.py` — os ecrãs que estavam em `main.py` (divididos a 11/12/2026).
 - `app/backup.py` / `app/restauro.py` — cópias CSV com data e hora, e restauro.
 - `app/copia_externa.py` — segunda cópia das cópias num disco externo (pasta `PWM-copias` na raiz de D: a Z:).
-- `app/main.py` — rotas web e middleware que só aceita pedidos locais.
+- `app/main.py` — arranque (`init_db`), inclusão dos routers, middleware que só aceita pedidos locais, `/static` e
+  "Guardar e sair" (`/sair`). Sem ecrãs: `tests/test_rotas.py` confirma que só define `/sair`.
 - `scripts/pwm.bat` — arranque no Windows (venv em `%LOCALAPPDATA%\pwm\venv`, backup, abre o browser).
 - `scripts/atualizar_dependencias.ps1` — atualiza dependências: venv de teste (`%LOCALAPPDATA%\pwm\venv-teste`) com as
   versões mais recentes de `requirements-diretas.txt`, `pytest`, e só então reescreve `requirements.txt` (UTF-8 sem BOM).

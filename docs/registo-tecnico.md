@@ -21,6 +21,38 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 11/12/2026 (continuação) — dividir-main-em-rotas-pwm
+Esquema **v10** (sem mudança) · 945 testes (940 + 5), corridos pelo Claude no venv do Windows
+
+**Objetivo:** tirar os ecrãs que ainda estavam em `app/main.py` (736 linhas) para ficheiros `rotas_*.py`, sem mudar o
+comportamento. Commit anterior (capturas do README): `125af25`.
+
+**Como:** os blocos de código foram copiados tal como estavam (por script, só `@app.` → `@router.`):
+- `app/rotas_painel.py` — `/` e `POST /configuracao/despesa-mensal` (`_ecra_painel`);
+- `app/rotas_checkin.py` — `/checkin` (GET e POST) e as funções de apoio (`_contexto`, `_linhas_indices`, datas);
+- `app/rotas_plataformas.py` — `/plataformas…` e `/categorias…` (o mesmo ecrã);
+- `app/rotas_indices.py` — `/indices…` (com a comparação);
+- `app/rotas_aforro.py` — `/aforro…`.
+`AVISOS` (textos dos avisos do ganho, usados no painel e no check-in) passou para `app/web.py`. `app/main.py` fica
+com 92 linhas: `lifespan`, `include_router` de todos os ecrãs, `HOSTS_PERMITIDOS` e o middleware, `/static`,
+`desligar` e `/sair` (ficam aqui porque os testes substituem `main.desligar` e `main.HOSTS_PERMITIDOS`).
+
+**Ordem das rotas:** os routers novos são incluídos depois dos que já existiam, que era a ordem em que as rotas de
+`main.py` eram registadas. A ordem importa em casos como `POST /aforro/taxa` antes de `POST /aforro/{subscricao_id}`.
+**Verificado:** lista das 57 rotas (fora `/sair`) igual e pela mesma ordem antes e depois. Nota: no FastAPI 0.166
+`app.routes` guarda cada router incluído num invólucro (`original_router`); para listar as rotas é preciso abri-lo.
+
+**Testes:** `tests/test_rotas.py` (5): `main.py` só define `/sair`; todos os `rotas_*.py` estão incluídos; sem rotas
+repetidas; os ecrãs principais existem; `/aforro/taxa` antes de `/aforro/{subscricao_id}`. `tests/test_comparacao.py`
+importa `_pct` de `app.web` (deixou de passar por `main`). **Verificado também:** verificação com `ast` sem nomes em
+falta nem imports a mais; browser com a demonstração numa base temporária: 15 ecrãs abrem com o título certo e gravar
+a despesa de referência no painel funciona.
+
+**Ficheiros:** `app/main.py`, `app/web.py`, `app/rotas_{painel,checkin,plataformas,indices,aforro}.py` (novos),
+`tests/test_rotas.py` (novo), `tests/test_comparacao.py`, `CLAUDE.md`, `README.md`, `docs/registo-tecnico.md`.
+
+---
+
 ## Sessão 11/12/2026 (continuação) — capturas-readme-painel-novo-pwm
 Esquema **v10** (sem mudança) · 940 testes, corridos pelo Claude no venv do Windows
 

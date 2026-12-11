@@ -185,7 +185,7 @@ Os testes não escrevem na pasta de cópias real: cada teste usa uma pasta tempo
 
 ```
 app/
-  main.py        rotas web (FastAPI)
+  main.py        arranque, proteção de pedidos locais e "Guardar e sair" (FastAPI)
   dashboard.py   lógica do painel, sem web
   checkin.py     lógica do check-in mensal, sem web
   plataformas.py gestão das plataformas, sem web
@@ -199,7 +199,7 @@ app/
   extrato_resumo.py resumo do mês, despesa por categoria, créditos e despesa de referência, sem web
   extrato_conferencia.py rotas e conferência com o check-in (aportes e saldo), sem web
   web.py         templates e filtros partilhados pelos ecrãs
-  rotas_*.py     ecrãs /ips, /fiscal, /extrato e subecrãs
+  rotas_*.py     um ficheiro por ecrã (painel, check-in, plataformas, índices, Aforro, planos, IPS, fiscal, extrato)
   db.py          ligação, esquema e migrações (SQLite)
   backup.py      cópia de segurança em CSV
   copia_externa.py segunda cópia num disco externo (pasta PWM-copias)

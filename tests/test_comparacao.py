@@ -9,7 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import dashboard, db, indices
-from app.main import _pct, app
+from app.main import app
+from app.web import _pct
 
 HOJE = date(2026, 3, 15)
 
