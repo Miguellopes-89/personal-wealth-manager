@@ -61,10 +61,11 @@ Em cada fase: `pytest` (o número do dono no Windows é o que conta), browser co
 
 ## 6. Estado da implementação (11/12/2026)
 
-- **Feito:** fases 1 a 3 (cinco blocos; lógica em `app/painel_blocos.py`) e quase toda a fase 4. Planos e Desafio
+- **Feito:** fases 1 a 4 (cinco blocos; lógica em `app/painel_blocos.py`). Planos e Desafio
   em `/planos` (decisão do dono); comparação com índices em `/indices`. Detalhe no registo técnico.
-- **Falta:** decidir onde ficam o gráfico "De onde veio o crescimento" e a cobertura do fundo com o campo da despesa
-  de referência (estão em "Mais detalhe", no fim do painel); fase 5 (capturas do README).
+- **Decidido pelo dono:** o gráfico "De onde veio o crescimento" e a cobertura do fundo com o campo da despesa de
+  referência ficam no painel, numa secção "Mais detalhe" no fim.
+- **Falta:** fase 5 (capturas do README).
 - O indicador do índice usa o ano civil e, sem dois valores do índice no ano, "desde o início".
 
 ## 7. Por confirmar

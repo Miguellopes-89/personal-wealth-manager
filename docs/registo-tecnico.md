@@ -57,8 +57,8 @@ Botão "Fazer o check-in" no cabeçalho. Banners da cópia de segurança, da có
 (bloco novo `_comparacao.html`, com os botões de período); alocação por classe com o detalhe → `/ips` (já lá estava);
 impostos latentes → `/fiscal`; Certificados de Aforro → `/aforro`; cartão "Último mês completo" → indicador + `/extrato`;
 donut por categoria → substituído pelas contas agrupadas; planos e Desafio → `/planos`.
-**Ainda no painel, em "Mais detalhe", por não terem casa:** o gráfico "De onde veio o crescimento" e a cobertura do
-fundo de liberdade com o campo da despesa mensal de referência. Onde ficam: **por decidir pelo dono**.
+**Ficam no painel, em "Mais detalhe" (decisão do dono, 11/12/2026):** o gráfico "De onde veio o crescimento" e a
+cobertura do fundo de liberdade com o campo da despesa mensal de referência.
 
 **Testes:** `tests/test_painel_blocos.py` (16) e `tests/test_main_planos.py` (5); testes do painel antigo atualizados
 (comparação em `/indices`, Aforro em `/aforro`, indicadores no lugar do cartão do último mês, IPS e fiscal).
