@@ -54,9 +54,14 @@
 // Avisa se algum formulário marcado com data-avisar-sair tem valores diferentes dos que vieram da base
 // (defaultValue/defaultChecked = o que o servidor escreveu na página) ou se veio de um erro
 // (data-por-gravar: o que lá está foi escrito mas não gravado).
+// Desde 11/12/2026 também avisa ao sair da página por outro caminho (barra lateral, links, fechar o separador,
+// recarregar): beforeunload, com a pergunta do próprio browser (os browsers não deixam escrever o texto).
+// O formulário que está a ser enviado não conta (está a gravar); o "Guardar e sair" já perguntou e não pergunta
+// outra vez.
 (() => {
   const sair = document.getElementById('form-sair');
   if (!sair) return;
+  let enviado = null;  // formulário enviado nesta saída da página
   const alterado = el => {
     if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
     if (el.tagName === 'SELECT') {
@@ -67,13 +72,22 @@
     if (['hidden', 'submit', 'button', 'reset'].includes(el.type)) return false;
     return el.value !== el.defaultValue;
   };
+  const porGravar = exceto => [...document.querySelectorAll('form[data-avisar-sair]')]
+    .some(f => f !== exceto && (f.hasAttribute('data-por-gravar') || [...f.elements].some(alterado)));
   sair.addEventListener('submit', ev => {
-    const porGravar = [...document.querySelectorAll('form[data-avisar-sair]')]
-      .some(f => f.hasAttribute('data-por-gravar') || [...f.elements].some(alterado));
-    if (porGravar && !confirm('Há valores escritos que ainda não foram gravados. Sair mesmo assim? (Perdem-se.)')) {
+    if (porGravar(null) && !confirm('Há valores escritos que ainda não foram gravados. Sair mesmo assim? (Perdem-se.)')) {
       ev.preventDefault();
     }
   });
+  // Na fase de bolha, depois do confirm acima: um envio cancelado não conta como envio.
+  document.addEventListener('submit', ev => { if (!ev.defaultPrevented) enviado = ev.target; });
+  window.addEventListener('beforeunload', ev => {
+    if (enviado === sair || !porGravar(enviado)) return;
+    ev.preventDefault();
+    ev.returnValue = '';  // browsers mais antigos só perguntam com isto
+  });
+  // Voltar a esta página pelo "Anterior" (cache do browser): o envio anterior já não está em curso.
+  window.addEventListener('pageshow', () => { enviado = null; });
 })();
 </script>
 {% block scripts %}{% endblock %}

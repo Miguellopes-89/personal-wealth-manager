@@ -124,3 +124,28 @@ def test_botoes_desativar_e_apagar_nao_entram_no_aviso(cliente):
     pid = _plataforma()
     html = cliente.get(f"/plataformas/{pid}").text
     assert "data-avisar-sair" not in _formulario(html, f"/plataformas/{pid}/desativar")
+
+
+# --- Sair por outro caminho (barra lateral, links, fechar, recarregar): beforeunload, desde 11/12/2026 ----------
+
+ECRAS = ["/", "/checkin", "/plataformas", "/indices", "/aforro", "/planos", "/ips", "/fiscal", "/extrato",
+         "/extrato/categorias", "/extrato/regras", "/extrato/revisao", "/extrato/rotas"]
+
+
+@pytest.mark.parametrize("caminho", ECRAS)
+def test_aviso_ao_sair_da_pagina_esta_em_todos_os_ecras_uma_so_vez(cliente, caminho):
+    r = cliente.get(caminho)
+    assert r.status_code == 200
+    assert r.text.count("addEventListener('beforeunload'") == 1  # duas perguntas seguidas seriam um erro
+    # o mesmo script trata do "Guardar e sair": o beforeunload vem depois do botão, dentro do mesmo bloco
+    assert r.text.index('id="form-sair"') < r.text.index("addEventListener('beforeunload'")
+
+
+def test_aviso_ao_sair_ignora_o_formulario_que_esta_a_gravar(cliente):
+    """Enviar um formulário também sai da página: o que está a ser enviado não conta, nem o "Guardar e sair"."""
+    html = cliente.get("/checkin").text
+    script = html[html.index("getElementById('form-sair')"):html.index("</script>", html.index("getElementById('form-sair')"))]
+    assert "if (!ev.defaultPrevented) enviado = ev.target" in script  # um envio cancelado no confirm não conta
+    assert "enviado === sair || !porGravar(enviado)" in script
+    assert "f !== exceto" in script
+

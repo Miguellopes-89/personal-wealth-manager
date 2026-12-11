@@ -86,6 +86,9 @@ As capturas usam os dados fictícios da demonstração (ver abaixo).
 - **Cópia de segurança** em CSV (`;`, UTF-8 com BOM, abre direto no Excel): no arranque, depois de cada
   gravação e no botão "Guardar e sair". Nunca sobrescreve, não duplica cópias iguais, mantém as 30 mais
   recentes e a última de cada mês.
+- **Aviso antes de perder valores:** com valores escritos e ainda não gravados (ou um ecrã que voltou com erro),
+  "Guardar e sair" pergunta antes de fechar, e mudar de ecrã, fechar o separador ou recarregar mostra a pergunta
+  do próprio browser ("Sair do site?"). Gravar não pergunta.
 - **Restauro** para uma base nova ao lado, sem tocar na atual, com validação dos dados.
 - **Formatos portugueses no ecrã:** valores em `1.234,56 €`, meses em `09-2026`, datas em `19-10-2026`.
 - **Ecrãs que se adaptam** a janelas estreitas (a captura "Janela estreita" mostra a mesma página com 390 px de

@@ -21,6 +21,38 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 11/12/2026 (continuação) — aviso-sair-beforeunload-pwm
+Esquema **v10** (sem mudança) · 959 testes (945 + 14), corridos pelo Claude no venv do Windows
+
+**Objetivo:** fechar o que ficou fora da sessão de 21/10 (`aviso-sair-painel-plataformas-pwm`): sair da página pela
+barra lateral, por um link, fechando o separador ou recarregando perdia os valores escritos sem aviso. Commit
+anterior (divisão do `main.py`): `7b44e04`.
+
+**Como** (`app/templates/base.html`, o mesmo script do "Guardar e sair"; nenhum ecrã muda):
+- `beforeunload` pede a pergunta do browser quando um formulário com `data-avisar-sair` tem valores diferentes dos que
+  vieram do servidor ou veio de um erro (`data-por-gravar`). Os browsers ignoram texto próprio: a pergunta é a deles.
+- **O formulário que está a ser enviado não conta** (está a gravar): um ouvinte de `submit` no `document`, na fase de
+  bolha, guarda o formulário enviado (`enviado`); um envio cancelado (`defaultPrevented`, ex.: "Cancelar" no
+  `confirm` do "Guardar e sair") não conta. Os outros formulários marcados continuam a contar: carregar em "Abrir"
+  no check-in com saldos escritos pergunta, porque esses valores perdem-se.
+- **"Guardar e sair"** já pergunta com o `confirm` em português: depois de enviado, o `beforeunload` não pergunta outra vez.
+- `pageshow` limpa `enviado` (voltar à página pelo "Anterior", a partir da cache do browser).
+- Nenhum ecrã usa `form.submit()` nem navega por JavaScript (verificado por grep), por isso todos os envios passam
+  pelo evento `submit`.
+
+**Testes** (`tests/test_aviso_sair.py`, +14): o `beforeunload` está nos 13 ecrãs, uma só vez e depois do botão;
+o script ignora o formulário enviado e os envios cancelados. O pytest não corre JavaScript.
+**Verificado no browser** (demonstração, base temporária), com eventos `beforeunload` e `submit` de teste no
+check-in de 09-2026: limpo → não pergunta; valor escrito → pergunta; "Abrir" enviado → pergunta; o próprio check-in
+enviado → não pergunta; de volta (`pageshow`) → pergunta; "Guardar e sair" com Cancelar → pergunta, com OK → não
+pergunta; valor reposto → não pergunta. Plataforma com nome repetido: volta com 422 e `data-por-gravar` → pergunta.
+**Por confirmar:** a janela "Sair do site?" a aparecer de facto no browser do dono (o browser do Claude nunca mostra
+essa janela).
+
+**Ficheiros:** `app/templates/base.html`, `tests/test_aviso_sair.py`, `README.md`, `docs/registo-tecnico.md`.
+
+---
+
 ## Sessão 11/12/2026 (continuação) — dividir-main-em-rotas-pwm
 Esquema **v10** (sem mudança) · 945 testes (940 + 5), corridos pelo Claude no venv do Windows
 
