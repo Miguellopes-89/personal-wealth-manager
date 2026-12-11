@@ -378,12 +378,14 @@ def test_painel_mostra_o_ultimo_mes_completo(cliente):
         _fundo(conn)
     _base(preparar)
     r = cliente.get("/")
-    assert "Último mês completo" in r.text and "/extrato?mes=2026-10" in r.text
+    assert "Taxa de poupança · 10-2026" in r.text and "/extrato?mes=2026-10" in r.text
     # outubro: sem receitas; despesas = mercearia 600,00 + juros 150,00 (o capital de 450,00 vai à poupança)
-    assert "750,00 €" in r.text and "sem o capital amortizado (450,00 €" in r.text
-    assert "por classificar" not in r.text and "Juros por confirmar" not in r.text
+    assert "despesas 750,00 €" in r.text
+    assert "por confirmar no check-in" not in r.text  # juros confirmados
+    # o pendente de outro mês não muda o indicador, mas aparece em "Precisa de atenção"
+    assert "1 movimento por classificar no extrato" in r.text
 
 
 def test_painel_sem_mes_completo_nao_mostra_o_cartao(cliente):
     _base(lambda c: (_gravar(c, geracao="2026-10-25"), _fundo(c)))
-    assert "Último mês completo" not in cliente.get("/").text
+    assert "Ainda sem um mês completo no extrato" in cliente.get("/").text

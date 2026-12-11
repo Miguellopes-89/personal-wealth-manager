@@ -59,7 +59,15 @@ Desafio: **decisão do dono**, a perguntar no início da sessão de implementaç
 Em cada fase: `pytest` (o número do dono no Windows é o que conta), browser com a base de demonstração a 1280 e
 420 px, e grep sem dados pessoais.
 
-## 6. Por confirmar
+## 6. Estado da implementação (11/12/2026)
+
+- **Feito:** fases 1 a 3 (cinco blocos; lógica em `app/painel_blocos.py`) e quase toda a fase 4. Planos e Desafio
+  em `/planos` (decisão do dono); comparação com índices em `/indices`. Detalhe no registo técnico.
+- **Falta:** decidir onde ficam o gráfico "De onde veio o crescimento" e a cobertura do fundo com o campo da despesa
+  de referência (estão em "Mais detalhe", no fim do painel); fase 5 (capturas do README).
+- O indicador do índice usa o ano civil e, sem dois valores do índice no ano, "desde o início".
+
+## 7. Por confirmar
 
 - Os nomes exatos das funções e dos campos da tabela da secção 2: deduzidos do mapa do `CLAUDE.md`; o código não foi
   lido nesta sessão.

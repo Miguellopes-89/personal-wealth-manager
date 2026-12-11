@@ -108,15 +108,6 @@ td.num, th.num { text-align: right; }
 .tabela { background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); overflow-x: auto; }
 
 /* ---------- Painel ---------- */
-.heroi { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.5rem 2.5rem; align-items: end; padding: 1.5rem 1.6rem; }
-.heroi .rotulo { color: var(--secundario); font-size: .9rem; }
-.heroi .total { font-size: 2.75rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; margin: .2rem 0 .35rem; }
-.heroi .movimento { display: flex; gap: 2.25rem; }
-.heroi .movimento div { min-width: 9rem; }
-.heroi .movimento strong { display: block; font-size: 1.3rem; font-weight: 600; }
-
-.graficos { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
-.graficos h2 { margin-top: 0; font-size: .95rem; }
 .moldura { position: relative; height: 300px; }
 .cabecalho-grafico { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; margin-bottom: .35rem; }
 .cabecalho-grafico h2 { margin: 0; }
@@ -128,6 +119,7 @@ td.num, th.num { text-align: right; }
 .dica { font-size: .8rem; margin-top: .4rem; }
 .crescimento, .comparacao { margin-top: 1rem; }
 .tabela-comparacao .so-estreito { display: none; }
+.tabela-comparacao td.num { white-space: nowrap; }
 @media (max-width: 600px) {
   .tabela-comparacao .col-periodo { display: none; }
   .tabela-comparacao .so-estreito { display: block; }
@@ -143,23 +135,6 @@ td.num, th.num { text-align: right; }
 .parte dd { margin: .15rem 0 0; }
 .parte strong { display: block; font-size: 1.3rem; font-weight: 600; }
 .moldura-crescimento { height: 260px; }
-.legenda { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .45rem; font-size: .9rem; }
-.legenda li { display: grid; grid-template-columns: 10px 1fr auto auto; gap: .6rem; align-items: center; }
-.legenda .cor { width: 10px; height: 10px; border-radius: 3px; }
-.legenda .pct { color: var(--secundario); min-width: 3.5rem; text-align: right; }
-
-/* Plataformas agrupadas por categoria, como uma lista de contas */
-.contas { padding: 0; overflow: hidden; }
-.grupo-topo { display: flex; justify-content: space-between; align-items: baseline; padding: .55rem 1.25rem; background: #f8f9fb; border-bottom: 1px solid var(--linha); font-size: .9rem; }
-.contas .conta:last-child { border-bottom: 1px solid var(--linha); }
-.contas > div:last-child .conta:last-child { border-bottom: 0; }
-.grupo-topo span:first-child { font-weight: 600; display: flex; align-items: center; gap: .55rem; }
-.grupo-topo .cor { width: 10px; height: 10px; border-radius: 3px; }
-.conta { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(7.5rem, auto); gap: 1rem; align-items: center; padding: .8rem 1.25rem; border-bottom: 1px solid var(--linha); }
-.conta .nome { font-weight: 500; }
-.conta .saldo { text-align: right; font-weight: 600; font-size: 1.05rem; }
-.conta .detalhe { font-size: .85rem; }
-.conta .detalhe span { color: var(--secundario); }
 
 /* Fundo de liberdade: cobertura em meses + campo da despesa de referência */
 .cobertura { display: flex; justify-content: space-between; align-items: end; gap: 1rem 2rem; flex-wrap: wrap; }
@@ -228,14 +203,7 @@ label.opcao { display: flex; gap: .5rem; align-items: center; font-size: .9rem; 
   .lateral .sair { margin: 0 0 0 auto; }
   .lateral .sair p { display: none; }
   .conteudo { padding: 1.25rem 1rem 3rem; }
-  .heroi { grid-template-columns: 1fr; }
-  .heroi .total { font-size: 2.2rem; }
-  .graficos { grid-template-columns: 1fr; }
   .crescimento-corpo { grid-template-columns: 1fr; }
-  .conta { grid-template-columns: 1fr 1fr; gap: .35rem .75rem; }
-  .conta .saldo { grid-row: 1; grid-column: 2; }
-  .heroi .movimento { gap: 1.25rem; }
-  .heroi .movimento div { min-width: 0; }
   .checkin thead { display: none; }
   .checkin tr { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem .75rem; padding: .8rem 1rem; border-bottom: 1px solid var(--linha); }
   .checkin td { border: 0; padding: 0; }
@@ -246,9 +214,59 @@ label.opcao { display: flex; gap: .5rem; align-items: center; font-size: .9rem; 
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 
-/* ---------- Desafio no painel ---------- */
+/* ---------- Painel redesenhado (docs/especificacao-painel.md) ---------- */
+a.botao { display: inline-block; color: #fff; text-decoration: none; }
+a.botao:hover { filter: brightness(1.08); }
+.cabecalho-painel { align-items: flex-end; }
+.cabecalho-painel .sub { margin: 0 0 .1rem; }
+.destaque { display: flex; flex-wrap: wrap; gap: 1.25rem 2rem; padding: 1.5rem 1.6rem; }
+.destaque-numeros { flex: 1 1 260px; display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
+.destaque-numeros .rotulo { color: var(--secundario); font-size: .9rem; font-weight: 500; }
+.destaque-numeros .total { font-size: 2.6rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+.destaque-numeros .variacao { font-weight: 500; }
+.destaque-grafico { flex: 2 1 380px; min-width: 0; display: flex; flex-direction: column; gap: .5rem; }
+.destaque-grafico .segmentos { align-self: flex-end; }
+.moldura-destaque { height: 180px; }
+.indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 1rem; }
+a.indicador { display: flex; flex-direction: column; gap: .2rem; color: var(--tinta); }
+a.indicador:hover { text-decoration: none; border-color: var(--acento); }
+.indicador .rotulo { font-size: .8rem; font-weight: 500; color: var(--secundario); }
+.indicador strong { font-size: 1.6rem; font-weight: 600; line-height: 1.25; }
+.painel-colunas { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; margin-top: 1rem; }
+.contas-painel { flex: 3 1 420px; min-width: 0; }
+.coluna-lado { flex: 2 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
+.coluna-lado h2, .contas-painel h2 { margin: 0; font-size: 1rem; }
+.cabeca-bloco { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: .75rem; }
+.cabeca-bloco a { font-size: .85rem; }
+.grupo-contas { padding: .6rem 0; border-bottom: 1px solid var(--linha); }
+.grupo-cabeca { display: flex; justify-content: space-between; gap: 1rem; font-size: .9rem; font-weight: 600; margin-bottom: .3rem; }
+.grupo-cabeca .cor, .legenda-alocacao .cor { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: .5rem; }
+.linha-conta { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(6.5rem, auto); gap: .25rem 1rem; align-items: baseline; padding: .2rem 0 .2rem 1.1rem; font-size: .93rem; }
+.nome-conta { color: #4a5462; overflow-wrap: anywhere; }
+.var-conta { font-size: .82rem; text-align: right; white-space: nowrap; }
+.saldo-conta { text-align: right; white-space: nowrap; }
+.legenda-alocacao { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; font-size: .88rem; }
+.legenda-alocacao li { display: flex; justify-content: space-between; gap: .75rem; }
+.lista-atencao { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.lista-atencao a { display: flex; justify-content: space-between; gap: .75rem; padding: .6rem .75rem; border-radius: var(--raio-peq); font-size: .9rem; }
+.lista-atencao a:hover { text-decoration: none; filter: brightness(.97); }
+.item-aviso { background: var(--aviso-fundo); color: var(--aviso-tinta); }
+.item-info { background: var(--fundo); color: var(--tinta); }
+h2.mais-detalhe { margin-bottom: .2rem; }
+.crescimento h3, h3#fundo { margin: 1.25rem 0 .6rem; font-size: 1rem; }
+.crescimento h3 { margin: 0; }
+h3#fundo { scroll-margin-top: 16px; }
+@media (max-width: 600px) {
+  .linha-conta { grid-template-columns: minmax(0, 1fr) auto; padding-left: .5rem; }
+  .var-conta { grid-row: 2; grid-column: 1; text-align: left; }
+  .saldo-conta { grid-row: 1 / span 2; grid-column: 2; }
+}
+
+/* ---------- Desafio (ecrã /planos) ---------- */
 .desafio-partes { margin: .35rem 0 0; padding-left: 1.1rem; }
 .desafio-partes li { margin: .1rem 0; }
+.tabela-planos td.num { white-space: nowrap; }
+.desafio-seguinte { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--linha); }
 
 /* ---------- Certificados de Aforro ---------- */
 .aforro-sub + .aforro-sub { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--linha); }
@@ -343,7 +361,3 @@ form.rota { margin-bottom: 1rem; scroll-margin-top: 16px; }
 /* Fase 5: valores sem partir o € para a linha de baixo; o saldo da Conta Principal é uma subsecção da conferência */
 .tabela-conferencia td.num, .tabela-creditos td.num { white-space: nowrap; }
 h3#saldo-conta { margin: 1.25rem 0 .5rem; font-size: 1rem; }
-/* Fase 5: cartão "Último mês completo" no painel */
-.ultimo-mes .valores { display: flex; flex-wrap: wrap; gap: .75rem 2.25rem; margin-bottom: .5rem; }
-.ultimo-mes .valores div { min-width: 8rem; }
-.ultimo-mes .valores strong { display: block; font-size: 1.3rem; font-weight: 600; white-space: nowrap; }

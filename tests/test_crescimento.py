@@ -211,7 +211,8 @@ def test_painel_mostra_a_secao_ligada_ao_filtro(cliente):
     assert '"aportes_cent": 5000' in r.text and '"rendimento_cent": 1000' in r.text
     assert "mostrarCrescimento(inicio)" in r.text  # o filtro da evolução também muda esta secção
     # Fora dos formulários com aviso ao sair: ver a secção não conta como alteração por gravar.
-    secao = r.text[r.text.index('aria-labelledby="titulo-crescimento"'):r.text.index("<h2>Plataformas</h2>")]
+    inicio = r.text.index('aria-labelledby="titulo-crescimento"')
+    secao = r.text[inicio:r.text.index("</section>", inicio)]
     assert "<form" not in secao and "data-avisar-sair" not in secao
 
 

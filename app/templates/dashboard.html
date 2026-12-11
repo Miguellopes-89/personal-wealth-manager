@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block titulo %}Painel{% endblock %}
-{# Cores das categorias: vêm da base (tabela categorias, esquema v5), também as das categorias criadas na app.
+{# Painel redesenhado (docs/especificacao-painel.md): destaque, quatro indicadores, contas, alocação e "Precisa de
+   atenção". O detalhe de cada tema fica no seu ecrã. Cores das categorias: vêm da base (tabela categorias, v5).
    Fora dos blocos, para o bloco dos scripts também as ver. #}
 {% set CORES = {} %}
 {% if painel %}{% for c in painel.categorias %}{% set _ = CORES.update({c.codigo: c.cor}) %}{% endfor %}{% endif %}
@@ -9,80 +10,179 @@
 <div class="cabecalho"><h1>Painel</h1></div>
 <div class="banner">Ainda não há registos. Cria as <a href="/plataformas">plataformas</a> e faz o primeiro <a href="/checkin">check-in mensal</a>.</div>
 {% else %}
-{% set t = painel.totais %}
-<div class="cabecalho">
-  <h1>Painel</h1>
-  <p class="sub">Dados de {{ painel.mes|mes }}</p>
+{% set t = painel.totais %}{% set d = destaque %}
+<div class="cabecalho cabecalho-painel">
+  <div>
+    <p class="sub">Dados de {{ painel.mes|mes }}</p>
+    <h1>Painel</h1>
+  </div>
+  <a class="botao" href="/checkin">Fazer o check-in</a>
 </div>
 {% if aviso_backup %}<div class="banner{% if aviso_backup.grave %} erro{% endif %}">{{ aviso_backup }}</div>{% endif %}
 {% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
 {% if aviso_copia_externa %}<div class="banner">{{ aviso_copia_externa }}</div>{% endif %}
-{% if painel.desatualizado %}
-<div class="banner">O último check-in é de {{ painel.mes|mes }}; ainda não há o de {{ painel.mes_atual|mes }}. <a href="/checkin">Fazer check-in</a></div>
-{% endif %}
 
-<section class="caixa heroi" aria-label="Resumo">
-  <div>
+{# 1. Destaque #}
+<section class="caixa destaque" aria-label="Património">
+  <div class="destaque-numeros">
     <div class="rotulo">Património {{ 'líquido' if t.dividas_cent or t.casa_cent else 'total' }} em {{ painel.mes|mes }}</div>
-    <div class="total">{{ t.patrimonio_cent|eur }}</div>
+    <div class="total">{{ d.patrimonio_cent|eur }}</div>
+    {% if d.variacao_cent is none %}
+    <div class="sub">Primeiro mês registado: a variação aparece a partir do segundo.</div>
+    {% else %}
+    <div class="variacao {{ 'pos' if d.variacao_cent > 0 else 'neg' if d.variacao_cent < 0 }}">{{ '+' if d.variacao_cent > 0 }}{{ d.variacao_cent|eur }} face a {{ painel.meses[-2]|mes }}{% if d.variacao_pct is not none %} ({{ d.variacao_pct|pct }}){% endif %}</div>
+    {% if d.novo_cent is not none %}
+    <div class="sub">Dinheiro novo {{ d.novo_cent|eur }} · rendimento {{ d.rendimento_cent|eur }}{% if d.outros_cent %} · outros {{ d.outros_cent|eur }} (plataformas novas ou reavaliação da casa){% endif %}</div>
+    {% endif %}
+    {% endif %}
+    {% if d.ano_cent is not none %}
+    <div class="sub">{{ '+' if d.ano_cent > 0 }}{{ d.ano_cent|eur }} desde {{ d.ano_desde|mes }}</div>
+    {% endif %}
     {% if t.dividas_cent or t.casa_cent %}
     <div class="sub">Ativos {{ t.ativos_cent|eur }}{% if t.casa_cent %} (casa {{ t.casa_cent|eur }}, valor estimado){% endif %} − dívidas {{ t.dividas_cent|eur }}</div>
     {% endif %}
-    <div class="sub">Inclui contas desativadas até ao último registo.</div>
   </div>
-  <div class="movimento">
-    <div>
-      <span class="sub">Variação{% if painel.meses|length > 1 %} face a {{ painel.meses[-2]|mes }}{% endif %}</span>
-      {% if t.variacao_cent is none %}
-      <strong>—</strong><span class="sub">primeiro mês registado</span>
-      {% else %}
-      <strong class="{{ 'pos' if t.variacao_cent > 0 else 'neg' if t.variacao_cent < 0 }}">{{ '+' if t.variacao_cent > 0 }}{{ t.variacao_cent|eur }}</strong>
-      <span class="sub">aportes e ganho</span>
-      {% endif %}
+  <div class="destaque-grafico">
+    <div class="segmentos" role="group" aria-label="Período do gráfico">
+      <button type="button" class="secundario" data-periodo="ano" aria-pressed="false">Este ano</button>
+      <button type="button" class="secundario" data-periodo="tudo" aria-pressed="true">Desde o início</button>
     </div>
-    <div>
-      <span class="sub">Ganho do mês</span>
-      {% if t.ganho_cent is none %}
-      <strong>—</strong><span class="sub">sem mês anterior</span>
-      {% else %}
-      <strong class="{{ 'pos' if t.ganho_cent > 0 else 'neg' if t.ganho_cent < 0 }}">{{ '+' if t.ganho_cent > 0 }}{{ t.ganho_cent|eur }}</strong>
-      <span class="sub">só contas com ganho</span>
-      {% endif %}
-    </div>
+    <div class="moldura moldura-destaque"><canvas id="graf-evolucao" aria-label="Evolução do património"></canvas></div>
+    <div class="sub" id="variacao-periodo"></div>
   </div>
 </section>
 
-<div class="graficos">
-  <section class="caixa">
-    <div class="cabecalho-grafico">
-      <h2>Evolução do património</h2>
-      <div class="segmentos" role="group" aria-label="Período do gráfico">
-        <button type="button" class="secundario" data-periodo="ano" aria-pressed="false">Este ano</button>
-        <button type="button" class="secundario" data-periodo="tudo" aria-pressed="true">Desde o início</button>
-      </div>
-    </div>
-    <div class="sub" id="variacao-periodo"></div>
-    <div class="moldura"><canvas id="graf-evolucao"></canvas></div>
-    <div class="sub dica">Clica numa categoria da legenda para a mostrar ou esconder.</div>
-  </section>
-  <section class="caixa">
-    <h2>Alocação: poupança, investimento e reforma</h2>
-    {% if painel.alocacao %}
-    <div class="moldura" style="height: 200px"><canvas id="graf-alocacao"></canvas></div>
-    <ul class="legenda">
-      {% for f in painel.alocacao %}
-      <li><span class="cor" style="background: {{ CORES.get(f.categoria, '#999') }}"></span><span>{{ f.rotulo }}</span><span>{{ f.valor_cent|eur }}</span><span class="pct">{{ '%.1f'|format(f.percentagem)|replace('.', ',') }} %</span></li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p class="sub">Sem saldo nas plataformas que entram na alocação.</p>
-    {% endif %}
-  </section>
+{# 2. Quatro indicadores: cada um é um link para o ecrã do tema; sem dados, o cartão diz porquê #}
+{% set u = ultimo_mes %}{% set cob = painel.cobertura %}{% set ind = indicador_indice %}
+<div class="indicadores">
+  {% if u %}
+  <a class="caixa indicador" href="/extrato?mes={{ u.mes }}">
+    <span class="rotulo">Taxa de poupança · {{ u.mes|mes }}</span>
+    <strong>{{ u.taxa_texto }}</strong>
+    <span class="sub">Receitas {{ u.receitas_cent|eur }} · despesas {{ u.despesas_cent|eur }}</span>
+  </a>
+  {% else %}
+  <a class="caixa indicador" href="/extrato">
+    <span class="rotulo">Taxa de poupança</span>
+    <strong>—</strong>
+    <span class="sub">Ainda sem um mês completo no extrato</span>
+  </a>
+  {% endif %}
+
+  {% if not cob %}
+  <a class="caixa indicador" href="/plataformas">
+    <span class="rotulo">Fundo de liberdade</span>
+    <strong>—</strong>
+    <span class="sub">Nenhuma plataforma na categoria do fundo</span>
+  </a>
+  {% elif cob.meses is none %}
+  <a class="caixa indicador" href="#fundo">
+    <span class="rotulo">Fundo de liberdade</span>
+    <strong>{{ cob.saldo_cent|eur }}</strong>
+    <span class="sub">Sem despesa de referência: escreve-a para ver os meses</span>
+  </a>
+  {% else %}
+  <a class="caixa indicador" href="#fundo">
+    <span class="rotulo">Fundo de liberdade</span>
+    <strong>{{ '%.1f'|format(cob.meses)|replace('.', ',') }} meses</strong>
+    <span class="sub">{{ cob.saldo_cent|eur }} ÷ {{ cob.despesa_mensal_cent|eur }} por mês{% if cob.automatica %} (média do extrato){% endif %}</span>
+  </a>
+  {% endif %}
+
+  {% if ind %}{% set r = ind.resultado %}
+  <a class="caixa indicador" href="/indices">
+    <span class="rotulo">{{ ind.perimetro_rotulo }} vs índice · {{ ind.periodo|lower }}</span>
+    <strong class="{{ 'pos' if r.diferenca_pp > 0 else 'neg' if r.diferenca_pp < 0 }}">{{ r.carteira_pct|pct }}</strong>
+    <span class="sub">{{ ind.nome }} {{ r.indice_pct|pct }} · diferença {{ r.diferenca_pp|pp }}</span>
+  </a>
+  {% else %}
+  <a class="caixa indicador" href="/indices">
+    <span class="rotulo">Património vs índice</span>
+    <strong>—</strong>
+    <span class="sub">Faltam dois check-ins com o valor de um índice</span>
+  </a>
+  {% endif %}
+
+  {% if fiscal and fiscal.linhas %}
+  <a class="caixa indicador" href="/fiscal">
+    <span class="rotulo">Imposto latente</span>
+    <strong>{{ fiscal.imposto_cent|eur }}</strong>
+    <span class="sub">Depois de impostos: {{ (t.patrimonio_cent - fiscal.imposto_cent)|eur }}{% if fiscal.sem_dados %} · faltam {{ fiscal.sem_dados|length }} com ganho{% endif %}</span>
+  </a>
+  {% else %}
+  <a class="caixa indicador" href="/fiscal">
+    <span class="rotulo">Imposto latente</span>
+    <strong>—</strong>
+    <span class="sub">Sem custos de aquisição escritos em Fiscal</span>
+  </a>
+  {% endif %}
 </div>
 
+<div class="painel-colunas">
+{# 3. Contas agrupadas por categoria: total do grupo; por plataforma, a variação do mês e o saldo #}
+<section class="caixa contas-painel" aria-labelledby="titulo-contas">
+  <div class="cabeca-bloco"><h2 id="titulo-contas">Contas</h2><a href="/plataformas">Gerir plataformas</a></div>
+  {% for categoria in painel.categorias %}{% set cat = categoria.codigo %}
+  {% set contas = painel.cartoes|selectattr('categoria', 'equalto', cat)|list %}
+  {% if contas %}
+  {% set soma = namespace(v=0) %}
+  {% for c in contas %}{% if c.saldo_cent is not none %}{% set soma.v = soma.v + c.saldo_cent %}{% endif %}{% endfor %}
+  <div class="grupo-contas">
+    <div class="grupo-cabeca"><span><span class="cor" style="background: {{ CORES.get(cat, '#999') }}"></span>{{ categoria.nome }}</span><span>{{ soma.v|eur }}</span></div>
+    {% for c in contas %}
+    <div class="linha-conta">
+      <span class="nome-conta">{{ c.nome }}{% if not c.registado and c.saldo_cent is not none %} <span class="sub">· sem registo em {{ painel.mes|mes }}</span>{% endif %}</span>
+      <span class="var-conta {{ 'pos' if c.variacao_cent and c.variacao_cent > 0 else 'neg' if c.variacao_cent and c.variacao_cent < 0 else 'sub' }}">{% if c.variacao_cent is none %}—{% else %}{{ '+' if c.variacao_cent > 0 }}{{ c.variacao_cent|eur }}{% endif %}</span>
+      <span class="saldo-conta">{% if c.saldo_cent is none %}<span class="sub">sem registo</span>{% else %}{{ c.saldo_cent|eur }}{% endif %}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endfor %}
+  <p class="sub dica">Variação = saldo de {{ painel.mes|mes }} menos o do mês anterior (aportes e ganho juntos). Ganho e aportes de cada plataforma: <a href="/checkin?mes={{ painel.mes }}">check-in</a> e <a href="/planos">Planos e Desafio</a>.</p>
+</section>
+
+<div class="coluna-lado">
+{# 4. Alocação por classe de ativo contra os alvos do IPS (o detalhe está em /ips) #}
+{% set classes = painel.classes %}
+<section class="caixa" aria-labelledby="titulo-alocacao">
+  <div class="cabeca-bloco"><h2 id="titulo-alocacao">Alocação</h2><a href="/ips">Detalhe</a></div>
+  {% if not classes or not classes.linhas %}
+  <p class="sub">Sem saldo no património financeiro.</p>
+  {% else %}
+  <div class="barra-classes" aria-hidden="true">
+    {% for l in classes.linhas if l.valor_cent %}<span style="width: {{ '%.3f'|format(l.percentagem) }}%; background: {{ l.cor }}"></span>{% endfor %}
+  </div>
+  <ul class="legenda-alocacao">
+    {% for l in classes.linhas %}
+    <li><span><span class="cor" style="background: {{ l.cor }}"></span>{{ l.rotulo }}</span>
+      <span>{{ '%.0f'|format(l.percentagem) }} % <span class="sub">· {% if l.alvo %}alvo {{ l.alvo.alvo|peso }} %{% else %}sem alvo{% endif %}</span></span></li>
+    {% endfor %}
+  </ul>
+  {% if not classes.tem_alvos %}<p class="sub dica">Os alvos escrevem-se em <a href="/ips#alvos">IPS e classes</a> (a app não sugere alvos).</p>{% endif %}
+  {% endif %}
+</section>
+
+{# 5. Precisa de atenção: avisos primeiro, informação no fim #}
+<section class="caixa" aria-labelledby="titulo-atencao">
+  <h2 id="titulo-atencao">Precisa de atenção</h2>
+  {% if not atencao|selectattr('aviso')|list %}<p class="sub">Nada pendente.</p>{% endif %}
+  {% if atencao %}
+  <ul class="lista-atencao">
+    {% for item in atencao %}
+    <li><a class="{{ 'item-aviso' if item.aviso else 'item-info' }}" href="{{ item.href }}"><span>{{ item.texto }}</span><span aria-hidden="true">›</span></a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+</div>
+</div>
+
+<h2 class="mais-detalhe">Mais detalhe</h2>
+<p class="sub">Ainda no painel enquanto não têm ecrã próprio.</p>
 <section class="caixa crescimento" aria-labelledby="titulo-crescimento">
-  <h2 id="titulo-crescimento">De onde veio o crescimento</h2>
-  <div class="sub" id="crescimento-periodo">Segue o período escolhido na evolução.</div>
+  <h3 id="titulo-crescimento">De onde veio o crescimento</h3>
+  <div class="sub" id="crescimento-periodo">Segue o período escolhido no gráfico do património.</div>
   <div class="crescimento-corpo" id="crescimento-corpo" hidden>
     <dl class="partes">
       <div class="parte">
@@ -107,79 +207,9 @@
   <div class="sub dica">Dinheiro novo = o que ficou de lado dos salários: aportes às plataformas com ganho + variação das contas sem ganho (contas à ordem, numerário, cripto). Os aportes saem das contas à ordem, por isso cada euro conta uma vez só. Rendimento = soma dos ganhos (juros e valorização), já descontados os juros dos créditos; a prestação paga conta como aporte, porque amortiza a dívida.</div>
 </section>
 
-<section class="caixa comparacao" aria-labelledby="titulo-comparacao">
-  <h2 id="titulo-comparacao">Comparação com índices</h2>
-  <div class="sub">Rentabilidade sem contar com os aportes, no período escolhido na evolução.</div>
-  {% if not painel.comparacoes %}
-  <p class="sub">Ainda não há índices ativos. Cria-os em <a href="/indices">Índices</a> e escreve o valor no check-in de cada mês.</p>
-  {% else %}
-  <div class="tabela">
-  <table class="tabela-comparacao">
-    <thead><tr><th>Índice</th><th class="col-periodo">Período</th><th class="num">Perímetro</th><th class="num">Índice</th><th class="num">Diferença</th></tr></thead>
-    {% for periodo in ['tudo', 'ano'] %}
-    <tbody data-periodo-bloco="{{ periodo }}"{% if periodo == 'ano' %} hidden{% endif %}>
-    {% for c in painel.comparacoes %}
-      {% set r = c.tudo if periodo == 'tudo' else c.ano %}
-      <tr>
-        <td>{{ c.nome }}<div class="sub">compara com: {{ c.perimetro_rotulo }}</div>
-          {% if r %}<div class="sub so-estreito">{{ r.mes_inicio|mes }} a {{ r.mes_fim|mes }} · {{ r.n_meses }} {{ 'mês' if r.n_meses == 1 else 'meses' }}</div>{% endif %}</td>
-        {% if r %}
-        <td class="col-periodo">{{ r.mes_inicio|mes }} a {{ r.mes_fim|mes }}<div class="sub">{{ r.n_meses }} {{ 'mês' if r.n_meses == 1 else 'meses' }}</div></td>
-        <td class="num">{{ r.carteira_pct|pct }}{% if r.carteira_ano_pct is not none %}<div class="sub">{{ r.carteira_ano_pct|pct }} por ano</div>{% endif %}</td>
-        <td class="num">{{ r.indice_pct|pct }}{% if r.indice_ano_pct is not none %}<div class="sub">{{ r.indice_ano_pct|pct }} por ano</div>{% endif %}</td>
-        <td class="num {{ 'pos' if r.diferenca_pp > 0 else ('neg' if r.diferenca_pp < 0 else '') }}">{{ r.diferenca_pp|pp }}</td>
-        {% else %}
-        <td colspan="4" class="sub">Faltam dados: são precisos dois check-ins com o valor do índice neste período, e saldos no perímetro entre eles.</td>
-        {% endif %}
-      </tr>
-    {% endfor %}
-    </tbody>
-    {% endfor %}
-  </table>
-  </div>
-  <div class="sub dica">Rentabilidade do perímetro = ganhos de cada mês ÷ dinheiro em jogo no início do mês, encadeados
-    (os aportes não contam como rendimento). O dinheiro parado conta e rende 0. O índice não tem custos de corretagem
-    nem impostos. Com poucos meses, a diferença é sobretudo ruído: só é anualizada a partir de 12 meses.</div>
-  {% endif %}
-</section>
-
-<section class="caixa classes" aria-labelledby="titulo-classes">
-  <h2 id="titulo-classes">Alocação por classe de ativo</h2>
-  <div class="sub">Património financeiro em {{ painel.mes|mes }} (sem créditos nem casa){% if not painel.classes.tem_alvos %}. Os alvos escrevem-se em <a href="/ips#alvos">IPS e classes</a>{% endif %}.</div>
-  {% set classes = painel.classes %}{% include "_classes.html" %}
-  {% if classes.fora_da_banda %}<p class="aviso">Fora da margem do IPS: {% for l in classes.fora_da_banda %}{{ l.rotulo }} ({{ l.diferenca_pp|pp }}){% if not loop.last %}, {% endif %}{% endfor %}. Vê as regras de decisão em <a href="/ips#politica">IPS e classes</a>.</p>{% endif %}
-</section>
-
-{% if fiscal and fiscal.linhas %}
-<section class="caixa fiscal" aria-labelledby="titulo-fiscal">
-  <h2 id="titulo-fiscal">Impostos latentes</h2>
-  <div class="resumo-fiscal">
-    <div><span class="sub">Ganho ainda não realizado</span><strong class="{{ 'pos' if fiscal.ganho_cent > 0 else ('neg' if fiscal.ganho_cent < 0) }}">{{ fiscal.ganho_cent|eur }}</strong></div>
-    <div><span class="sub">Imposto se vendesse tudo hoje</span><strong>{{ fiscal.imposto_cent|eur }}</strong></div>
-    <div><span class="sub">Património líquido depois de impostos</span><strong>{{ (painel.totais.patrimonio_cent - fiscal.imposto_cent)|eur }}</strong></div>
-  </div>
-  <div class="sub dica">Conta só as plataformas com custo escrito em <a href="/fiscal">Fiscal</a> ({{ fiscal.linhas|length }}){% if fiscal.sem_dados %}; faltam {{ fiscal.sem_dados|length }} com ganho{% endif %}. Estimativa: não conta com perdas noutras plataformas nem com o englobamento.</div>
-</section>
-{% endif %}
-
-{% if ultimo_mes %}{% set u = ultimo_mes %}
-<h2>Último mês completo</h2>
-<section class="caixa ultimo-mes" aria-label="Último mês completo do extrato">
-  <div class="valores">
-    <div><span class="sub">Receitas</span><strong>{{ u.receitas_cent|eur }}</strong></div>
-    <div><span class="sub">Despesas</span><strong>{{ u.despesas_cent|eur }}</strong></div>
-    <div><span class="sub">Taxa de poupança</span><strong>{{ u.taxa_texto }}</strong></div>
-  </div>
-  <div class="sub">{{ u.mes|mes }} no extrato da Conta Principal{% if u.capital_cent %}, sem o capital amortizado ({{ u.capital_cent|eur }}, conta como poupança){% endif %}.
-    {% if u.pendentes %}{{ u.pendentes }} movimento(s) por classificar.{% endif %}
-    {% if u.creditos_por_confirmar %}Juros por confirmar no check-in de {{ u.mes_seguinte|mes }}.{% endif %}
-    <a href="/extrato?mes={{ u.mes }}">Ver o extrato</a></div>
-</section>
-{% endif %}
-
 {% set cob = painel.cobertura %}
 {% if cob %}
-<h2>Fundo de liberdade</h2>
+<h3 id="fundo">Fundo de liberdade: despesa de referência</h3>
 <section class="caixa cobertura" aria-label="Cobertura do fundo de liberdade">
   <div>
     {% if cob.meses is not none %}
@@ -206,79 +236,6 @@
   </form>
 </section>
 {% endif %}
-
-<h2>Plataformas</h2>
-<section class="caixa contas">
-{% for categoria in painel.categorias %}{% set cat, rotulo = categoria.codigo, categoria.nome %}
-{% set contas = painel.cartoes|selectattr('categoria', 'equalto', cat)|list %}
-{% if contas %}
-{% set soma = namespace(v=0) %}
-{% for c in contas %}{% if c.saldo_cent is not none %}{% set soma.v = soma.v + c.saldo_cent %}{% endif %}{% endfor %}
-<div>
-  <div class="grupo-topo">
-    <span><span class="cor" style="background: {{ CORES.get(cat, '#999') }}"></span>{{ rotulo }}</span>
-    {% if contas|length > 1 %}<span class="sub">{{ soma.v|eur }}</span>{% endif %}
-  </div>
-  {% for c in contas %}
-  <div class="conta">
-    <div>
-      <div class="nome">{{ c.nome }}</div>
-      <div class="sub">{{ c.titular }}</div>
-    </div>
-    <div class="detalhe">
-      <span>Ganho</span>
-      {% if c.ganho_cent is none %}—{% else %}<span class="{{ 'pos' if c.ganho_cent > 0 else 'neg' if c.ganho_cent < 0 }}">{{ '+' if c.ganho_cent > 0 }}{{ c.ganho_cent|eur }}</span>{% endif %}
-    </div>
-    <div class="detalhe">
-      <span>Aporte</span>
-      <span class="{{ 'aviso' if c.em_falta }}">{% if c.aporte_cent is none %}—{% else %}{{ c.aporte_cent|eur }}{% endif %}</span>{% if c.plano_cent is not none %} <span>de {{ c.plano_cent|eur }}</span>{% endif %}
-      {% if not c.registado and c.saldo_cent is not none %}<div class="aviso">sem registo em {{ painel.mes|mes }}: saldo do último registo</div>{% endif %}
-      {% for a in c.avisos %}<div class="aviso">{{ avisos.get(a, a) }}</div>{% endfor %}
-    </div>
-    <div class="saldo">{% if c.saldo_cent is none %}<span class="sub">sem registo</span>{% else %}{{ c.saldo_cent|eur }}{% endif %}</div>
-  </div>
-  {% endfor %}
-</div>
-{% endif %}
-{% endfor %}
-</section>
-
-{% if aforro %}
-<h2>Certificados de Aforro</h2>
-<section class="caixa aforro" aria-label="Certificados de Aforro">
-  {% include "_aforro_resumo.html" %}
-  <p class="sub dica"><a href="/aforro">Subscrições e taxa base</a></p>
-</section>
-{% endif %}
-
-<h2>Planos</h2>
-<section class="caixa">
-  {% for d in painel.desafios %}
-  <div><strong>Desafio das 52 semanas</strong> <span class="sub">em {{ d.plataforma }}, {{ d.ano }}</span></div>
-  <div class="barra" role="progressbar" aria-valuemin="0" aria-valuemax="{{ d.total_cent }}" aria-valuenow="{{ d.feito_cent }}"><div style="width: {{ (d.feito_cent * 100 / d.total_cent)|round(1) }}%"></div></div>
-  <div class="sub">Semana {{ d.semana }} de 52: previsto pelo plano até hoje {{ d.previsto_cent|eur }} de {{ d.total_cent|eur }}.</div>
-  <ul class="sub desafio-partes">
-    {% if d.anteriores_cent %}<li>Anteriores ao registo: {{ d.anteriores_cent|eur }} (no saldo inicial, não verificados um a um)</li>{% endif %}
-    <li>Confirmados no check-in: {{ d.confirmado_cent|eur }}</li>
-    {% if d.em_falta %}<li class="aviso">Em falta: {{ d.em_falta_cent|eur }} (semana{% if d.em_falta|length > 1 %}s{% endif %} {% for s in d.em_falta %}{{ s.numero }} · {{ s.data.strftime('%d/%m') }}{% if not loop.last %}, {% endif %}{% endfor %})</li>{% endif %}
-    {% if d.por_confirmar %}<li>Por confirmar no próximo check-in: {{ d.por_confirmar_cent|eur }} (semana{% if d.por_confirmar|length > 1 %}s{% endif %} {{ d.por_confirmar[0].numero }}{% if d.por_confirmar|length > 1 %} a {{ d.por_confirmar[-1].numero }}{% endif %})</li>{% endif %}
-  </ul>
-  {% else %}
-  <div class="sub">Sem Desafio das 52 semanas ativo.</div>
-  {% endfor %}
-  {% set em_falta = painel.cartoes|selectattr('em_falta')|list %}
-  <div style="margin-top: 1.25rem"><strong>Aportes em falta em {{ painel.mes|mes }}</strong></div>
-  {% if em_falta %}
-  <ul class="simples">
-    {% for c in em_falta %}
-    <li>{{ c.nome }}:
-      {% if c.por_registar %}por registar neste mês{% else %}aporte de {{ c.aporte_cent|eur }} para {{ c.plano_cent|eur }} de plano{% endif %}</li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <div class="sub">Nenhum.</div>
-  {% endif %}
-</section>
 {% endif %}
 {% endblock %}
 
@@ -293,7 +250,7 @@ const eur = cent => fmt(2).format(cent / 100) + ' €';
 const CORES = {{ CORES|tojson }};
 
 if (typeof Chart === 'undefined') {
-  for (const id of ['graf-evolucao', 'graf-alocacao', 'graf-crescimento']) {
+  for (const id of ['graf-evolucao', 'graf-crescimento']) {
     const canvas = document.getElementById(id);
     if (canvas) canvas.parentElement.innerHTML = '<p class="sub aviso">Biblioteca de gráficos em falta (app/static/vendor/chart.umd.js).</p>';
   }
@@ -302,11 +259,10 @@ if (typeof Chart === 'undefined') {
 } else {
   Chart.defaults.font.family = '"Plex", system-ui, sans-serif';
   Chart.defaults.color = '#616b7a';
-  // Evolução em linha: o total em destaque; as categorias ficam escondidas e ligam-se clicando na legenda.
+  // Evolução do património em área (só o total): é o gráfico do destaque.
   const ACENTO = '#1e5a6e';
   const rotulos = dados.meses.map(m => m.slice(5) + '-' + m.slice(0, 4));  // AAAA-MM -> MM-AAAA
-  const series = [{ label: 'Património total', valores: dados.total_cent, cor: ACENTO, total: true }]
-    .concat(dados.evolucao.map(s => ({ label: s.rotulo, valores: s.valores_cent, cor: CORES[s.categoria] || '#999', total: false })));
+  const series = [{ label: 'Património', valores: dados.total_cent, cor: ACENTO, total: true }];
   const evolucao = new Chart(document.getElementById('graf-evolucao'), {
     type: 'line',
     data: {
@@ -325,7 +281,7 @@ if (typeof Chart === 'undefined') {
         y: { beginAtZero: false, border: { display: false }, grid: { color: '#e2e6eb' }, ticks: { callback: v => fmt(0).format(v / 100) + ' €' } }
       },
       plugins: {
-        legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 3 } },
+        legend: { display: false },
         tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + eur(ctx.parsed.y) } }
       }
     }
@@ -425,21 +381,6 @@ if (typeof Chart === 'undefined') {
   }
   botoes.forEach(b => b.addEventListener('click', () => mostrarPeriodo(b.dataset.periodo)));
   mostrarPeriodo('tudo');
-  const alocacao = document.getElementById('graf-alocacao');
-  if (alocacao) {
-    new Chart(alocacao, {
-      type: 'doughnut',
-      data: {
-        labels: dados.alocacao.map(f => f.rotulo),
-        datasets: [{ data: dados.alocacao.map(f => f.valor_cent), backgroundColor: dados.alocacao.map(f => CORES[f.categoria]), borderWidth: 2, borderColor: '#ffffff' }]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false, cutout: '68%',
-        // A legenda fica na lista por baixo do gráfico (com valor e percentagem).
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ctx.label + ': ' + eur(ctx.parsed) } } }
-      }
-    });
-  }
 }
 </script>
 {% endif %}

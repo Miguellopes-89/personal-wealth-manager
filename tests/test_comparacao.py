@@ -149,20 +149,22 @@ def test_formato_das_percentagens(valor, texto):
     assert _pct(valor) == texto
 
 
-def test_painel_mostra_a_seccao(monkeypatch, tmp_path):
+def test_indices_mostra_a_comparacao(monkeypatch, tmp_path):
+    """A comparação saiu do painel para /indices a 11/12/2026; no painel fica só o indicador (painel_blocos)."""
     monkeypatch.setenv("PWM_DB", str(tmp_path / "teste.db"))
     with TestClient(app) as cliente:
         conn = db.connect()
         a = _plat(conn, "Corretora A", "investimento")
         _reg(conn, a, "2026-01", 1000); _reg(conn, a, "2026-02", 1010)
         conn.commit()
-        r = cliente.get("/")
-        assert "Comparação com índices" in r.text and "Ainda não há índices ativos" in r.text
+        r = cliente.get("/indices")
+        assert "Comparação com o património" in r.text and "Ainda não há índices ativos" in r.text
+        assert "Faltam dois check-ins com o valor de um índice" in cliente.get("/").text
 
         _indice(conn, "Ações mundo", "investimento", {"2026-01": 1000000, "2026-02": 1020000})
         _indice(conn, "Inflação", None, {"2026-02": 1184200})
         conn.close()
-        r = cliente.get("/")
+        r = cliente.get("/indices")
         assert "Ações mundo" in r.text and "+1,00 %" in r.text and "+2,00 %" in r.text and "−1,00 p.p." in r.text
         assert "Faltam dados" in r.text  # a inflação só tem um valor
         assert 'data-periodo-bloco="ano" hidden' in r.text

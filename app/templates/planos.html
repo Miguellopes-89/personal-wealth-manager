@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block titulo %}Planos{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <h1>Planos e Desafio</h1>
+  {% if painel %}<p class="sub">Aportes de {{ painel.mes|mes }}</p>{% endif %}
+</div>
+{% if not painel %}
+<div class="banner">Ainda não há registos. Cria as <a href="/plataformas">plataformas</a> e faz o primeiro <a href="/checkin">check-in mensal</a>.</div>
+{% else %}
+{% if painel.desatualizado %}
+<div class="banner">O último check-in é de {{ painel.mes|mes }}; ainda não há o de {{ painel.mes_atual|mes }}. <a href="/checkin">Fazer check-in</a></div>
+{% endif %}
+
+<h2 id="desafio">Desafio das 52 semanas</h2>
+<section class="caixa">
+  {% for d in painel.desafios %}
+  <div{% if not loop.first %} class="desafio-seguinte"{% endif %}><strong>{{ d.plataforma }}</strong> <span class="sub">{{ d.ano }}</span></div>
+  <div class="barra" role="progressbar" aria-label="Desafio em {{ d.plataforma }}" aria-valuemin="0" aria-valuemax="{{ d.total_cent }}" aria-valuenow="{{ d.feito_cent }}"><div style="width: {{ (d.feito_cent * 100 / d.total_cent)|round(1) }}%"></div></div>
+  <div class="sub">Semana {{ d.semana }} de 52: previsto pelo plano até hoje {{ d.previsto_cent|eur }} de {{ d.total_cent|eur }}.</div>
+  <ul class="sub desafio-partes">
+    {% if d.anteriores_cent %}<li>Anteriores ao registo: {{ d.anteriores_cent|eur }} (no saldo inicial, não verificados um a um)</li>{% endif %}
+    <li>Confirmados no check-in: {{ d.confirmado_cent|eur }}</li>
+    {% if d.em_falta %}<li class="aviso">Em falta: {{ d.em_falta_cent|eur }} (semana{% if d.em_falta|length > 1 %}s{% endif %} {% for s in d.em_falta %}{{ s.numero }} · {{ s.data.strftime('%d/%m') }}{% if not loop.last %}, {% endif %}{% endfor %})</li>{% endif %}
+    {% if d.por_confirmar %}<li>Por confirmar no próximo check-in: {{ d.por_confirmar_cent|eur }} (semana{% if d.por_confirmar|length > 1 %}s{% endif %} {{ d.por_confirmar[0].numero }}{% if d.por_confirmar|length > 1 %} a {{ d.por_confirmar[-1].numero }}{% endif %})</li>{% endif %}
+  </ul>
+  {% else %}
+  <div class="sub">Sem Desafio das 52 semanas ativo. Liga-o a uma plataforma em <a href="/plataformas">Plataformas</a>.</div>
+  {% endfor %}
+</section>
+
+{% set com_plano = painel.cartoes|selectattr('plano_cent', 'ne', none)|list + painel.cartoes|selectattr('por_registar')|list %}
+<h2 id="aportes">Aportes em {{ painel.mes|mes }}</h2>
+{% if com_plano %}
+<div class="tabela">
+<table class="tabela-planos">
+  <thead><tr><th>Plataforma</th><th class="num">Aporte</th><th class="num">Plano</th><th>Estado</th></tr></thead>
+  <tbody>
+  {% for c in com_plano %}
+    <tr>
+      <td>{{ c.nome }}<div class="sub">{{ c.titular }}</div></td>
+      <td class="num">{% if c.aporte_cent is none %}—{% else %}{{ c.aporte_cent|eur }}{% endif %}</td>
+      <td class="num">{% if c.plano_cent is none %}—{% else %}{{ c.plano_cent|eur }}{% endif %}</td>
+      <td>{% if c.por_registar %}<span class="aviso">por registar neste mês</span>{% elif c.em_falta %}<span class="aviso">em falta: {{ (c.plano_cent - (c.aporte_cent or 0))|eur }}</span>{% else %}<span class="pos">cumprido</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="sub">Nenhuma plataforma com plano neste mês.</p>
+{% endif %}
+<p class="sub dica">O plano mensal de cada plataforma define-se em <a href="/plataformas">Plataformas</a>; no Desafio, o plano é a soma dos domingos entre duas leituras. Os aportes escrevem-se no <a href="/checkin">check-in</a>.</p>
+{% endif %}
+{% endblock %}

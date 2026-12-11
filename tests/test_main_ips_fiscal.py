@@ -77,12 +77,12 @@ def test_alvos_e_textos(cliente):
 
 def test_painel_mostra_classes_e_aviso_fora_da_margem(cliente):
     painel = cliente.get("/").text
-    assert "Alocação por classe de ativo" in painel and "por classificar" in painel
+    assert 'id="titulo-alocacao"' in painel and "sem classe de ativo" in painel
     cliente.post("/ips/classes/2", data={"acoes": "100"})
     cliente.post("/ips/alvos", data={"alvo_acoes": "50", "margem_acoes": "5", "alvo_liquidez": "50", "margem_liquidez": "5"})
     painel = cliente.get("/").text
-    assert "Fora da margem do IPS" in painel  # ações a 75 % com alvo 50 ± 5
-    assert "Impostos latentes" not in painel  # sem custos escritos, não aparece
+    assert "Alocação fora da margem do IPS" in painel  # ações a 75 % com alvo 50 ± 5
+    assert "Sem custos de aquisição escritos em Fiscal" in painel  # o indicador diz porquê, nunca mostra 0
 
 
 def test_ecra_fiscal_gravar_e_apagar(cliente):
@@ -94,7 +94,7 @@ def test_ecra_fiscal_gravar_e_apagar(cliente):
     assert r.status_code == 200 and "Custo de Corretora Exemplo gravado: 2.500,00 €" in r.text
     assert "140,00 €" in r.text  # (3.000 − 2.500) × 28 %
     painel = cliente.get("/").text
-    assert "Impostos latentes" in painel and "140,00 €" in painel
+    assert "Imposto latente" in painel and "140,00 €" in painel
     r = cliente.post("/fiscal/2", data={"custo": "x", "data_custo": "2026-11-01", "taxa": "28"})
     assert r.status_code == 422 and 'value="x"' in r.text
     r = cliente.post("/fiscal/2/apagar")

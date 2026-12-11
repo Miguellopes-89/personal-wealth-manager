@@ -39,7 +39,7 @@ def test_barra_lateral_e_ecra_vazio(cliente):
     assert "Certificados de Aforro</h2>" not in cliente.get("/").text  # painel sem subscrições: sem secção
 
 
-def test_criar_mostra_simulacao_no_ecra_e_no_painel(cliente):
+def test_criar_mostra_simulacao_no_ecra(cliente):
     r = cliente.post("/aforro", data=FORM)
     assert r.status_code == 200 and "Subscrição acrescentada" in r.text
     assert "1.051,23 €" in r.text and "10/01/2033" in r.text and "Sem taxa base atual" in r.text
@@ -48,8 +48,9 @@ def test_criar_mostra_simulacao_no_ecra_e_no_painel(cliente):
     r = cliente.post("/aforro/taxa", data={"taxa": "2,5"})
     assert "Taxa base de 2,5 % guardada" in r.text and "taxa base atual" in r.text and "Sem taxa base" not in r.text
 
-    painel = cliente.get("/").text
-    assert "Certificados de Aforro</h2>" in painel and "10/01/2033" in painel and "(2,5 %)" in painel
+    ecra = cliente.get("/aforro").text  # saiu do painel a 11/12/2026: o resumo fica só aqui
+    assert "10/01/2033" in ecra and "(2,5 %)" in ecra
+    assert "Certificados de Aforro</h2>" not in cliente.get("/").text
 
 
 def test_erros_nao_gravam_e_mantem_o_texto(cliente):

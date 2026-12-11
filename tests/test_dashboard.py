@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 import pytest
@@ -375,7 +376,7 @@ def test_pagina_inicial_mostra_o_painel(cliente):
     assert "/static/vendor/chart.umd.js" in r.text
     assert "https://" not in r.text and "http://" not in r.text  # offline: nada vem de uma CDN
     assert "/sair" in r.text
-    assert "O último check-in é de 01-2026" in r.text  # janeiro de 2026 está sempre no passado
+    assert re.search(r"Check-in de \d\d-\d{4} por fazer", r.text)  # janeiro de 2026 está sempre no passado
 
 
 def test_static_inexistente_da_404_e_a_pagina_continua_a_funcionar(cliente):
@@ -392,7 +393,7 @@ def test_painel_mostra_meses_como_mm_aaaa(cliente):
     _dados_na_base()
     r = cliente.get("/")
     assert "Dados de 01-2026" in r.text
-    assert "legend: { display: false }" in r.text  # donut: a legenda fica só na lista por baixo
+    assert "legend: { display: false }" in r.text  # o gráfico do destaque mostra só o total
 
 
 # --- Fundo de liberdade --------------------------------------------------------------------
@@ -575,7 +576,7 @@ def test_progresso_de_um_ano_novo_nao_conta_depositos_do_ano_anterior(conn):
     assert [s.numero for s in p.por_confirmar] == [1, 2]
 
 
-def test_painel_mostra_as_partes_do_desafio(cliente, monkeypatch):
+def test_planos_mostra_as_partes_do_desafio(cliente, monkeypatch):
     original = dashboard.construir_painel
     monkeypatch.setattr(dashboard, "construir_painel", lambda conn, hoje=None: original(conn, date(2026, 11, 10)))
     c = db.connect()
@@ -590,7 +591,8 @@ def test_painel_mostra_as_partes_do_desafio(cliente, monkeypatch):
         c.commit()
     finally:
         c.close()
-    r = cliente.get("/")
+    r = cliente.get("/planos")
+    assert r.status_code == 200
     assert "Anteriores ao registo: 861,00 €" in r.text
     assert "Confirmados no check-in: 85,00 €" in r.text
     assert "Em falta: 44,00 € (semana 44 · 01/11)" in r.text

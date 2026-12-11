@@ -66,9 +66,11 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
   tabelas e categorias iniciais do extrato (v10).
 - `app/calc.py` — conversão euros↔cêntimos, ganho do mês, formatação de meses.
 - `app/checkin.py` — check-in mensal (saldos, aportes, data da leitura).
-- `app/planos.py` — Desafio das 52 semanas e sugestões de aporte.
+- `app/planos.py` — Desafio das 52 semanas e sugestões de aporte; ecrã `/planos` (Desafio e aportes do mês) em `app/rotas_planos.py`.
 - `app/plataformas.py` — gestão de plataformas (criar, editar, desativar, apagar).
 - `app/dashboard.py` — painel (património líquido, evolução, alocação, cobertura do fundo de liberdade, comparação com índices).
+- `app/painel_blocos.py` — blocos do painel redesenhado (desde 11/12/2026): destaque, indicador do índice e "Precisa de atenção"
+  (`destaque`, `indicador_indice`, `atencao`); especificação em `docs/especificacao-painel.md`.
 - `app/configuracao.py` — valores editáveis guardados na base (despesa mensal de referência manual, plataforma da Conta Principal).
 - `app/indices.py` — índices de referência e os seus valores mensais (a comparação está em `dashboard.py`).
 - `app/aforro.py` — Certificados de Aforro: subscrições e simulação do valor no vencimento (cenários de taxa).

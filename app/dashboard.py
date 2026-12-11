@@ -57,6 +57,7 @@ class Cartao:
     plano_cent: int | None  # aporte esperado no mês; None = sem plano ou sem termo de comparação
     por_registar: bool  # tem plano e registo anterior, mas nada gravado no mês do painel
     avisos: tuple[str, ...] = ()
+    variacao_cent: int | None = None  # saldo do mês - saldo do mês anterior (None no primeiro registo)
 
     @property
     def em_falta(self) -> bool:
@@ -373,6 +374,7 @@ def construir_painel(conn: sqlite3.Connection, hoje: date | None = None) -> Pain
                 plano_cent=plano,
                 por_registar=tem_plano and tem_anterior and not registado,
                 avisos=res.avisos if res else (),
+                variacao_cent=_variacao(saldos[pid]),
             )
         )
 
@@ -439,6 +441,13 @@ def construir_painel(conn: sqlite3.Connection, hoje: date | None = None) -> Pain
         comparacoes=tuple(comparacoes),
         classes=classes,
     )
+
+
+def _variacao(saldos: list[int | None]) -> int | None:
+    """Variação do saldo no último mês do painel; None se não há os dois saldos (ex.: primeiro registo)."""
+    if len(saldos) < 2 or saldos[-1] is None or saldos[-2] is None:
+        return None
+    return saldos[-1] - saldos[-2]
 
 
 def _crescimento(

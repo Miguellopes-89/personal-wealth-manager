@@ -13,7 +13,8 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import (aforro, backup, calc, categorias, checkin, configuracao, copia_externa, dashboard, db, extrato_resumo,
-                 fiscal, indices, plataformas, rotas_classificacao, rotas_conferencia, rotas_extrato, rotas_fiscal, rotas_ips)
+                 fiscal, indices, painel_blocos, plataformas, rotas_classificacao, rotas_conferencia, rotas_extrato, rotas_fiscal, rotas_ips,
+                 rotas_planos)
 from app.web import _pct, backup_depois_de_mudar as _backup_depois_de_mudar, form_texto as _form_texto, templates
 
 AVISOS = {
@@ -36,6 +37,7 @@ app.include_router(rotas_fiscal.router)  # /fiscal (v9)
 app.include_router(rotas_extrato.router)  # /extrato (v10)
 app.include_router(rotas_classificacao.router)  # /extrato/categorias, /extrato/regras, /extrato/revisao (v10, fase 3)
 app.include_router(rotas_conferencia.router)  # /extrato/rotas (v10, fase 5)
+app.include_router(rotas_planos.router)  # /planos (Desafio e aportes em falta, fora do painel desde 11/12/2026)
 
 # Só se responde a pedidos para a própria máquina: um domínio externo que passe a apontar para 127.0.0.1
 # (DNS rebinding) chega com outro Host e é recusado.
@@ -64,21 +66,25 @@ app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")
 def _ecra_painel(request: Request, conn, *, despesa_texto=None, erro_despesa=None, msg=None,
                  aviso_backup=None, status_code=200):
     """Painel. `despesa_texto`: o que foi escrito no campo da despesa (para não o perder num erro)."""
-    painel = dashboard.construir_painel(conn)
+    hoje = date.today()
+    painel = dashboard.construir_painel(conn, hoje)
+    ultimo_mes = extrato_resumo.ultimo_mes_completo(conn)
     if despesa_texto is None:
         atual = configuracao.obter_despesa_mensal(conn)
         despesa_texto = checkin.cent_para_texto(atual) if atual is not None else ""
     contexto = {
         "painel": painel,
         "dados": dashboard.dados_graficos(painel) if painel else None,
+        "destaque": painel_blocos.destaque(painel) if painel else None,
+        "indicador_indice": painel_blocos.indicador_indice(painel) if painel else None,
+        "atencao": painel_blocos.atencao(conn, painel, ultimo_mes, hoje) if painel else [],
         "avisos": AVISOS,
         "despesa_texto": despesa_texto,
         "erro_despesa": erro_despesa,
         "msg": msg,
         "aviso_backup": aviso_backup,
-        "aforro": aforro.resumo(conn),
         "fiscal": fiscal.resumo(conn),
-        "ultimo_mes": extrato_resumo.ultimo_mes_completo(conn),
+        "ultimo_mes": ultimo_mes,
         "aviso_copia_externa": copia_externa.aviso(backup.pasta_backup_por_defeito()),
     }
     return templates.TemplateResponse(request, "dashboard.html", contexto, status_code=status_code)
@@ -493,7 +499,9 @@ def _ecra_indices(request: Request, conn, *, editar=None, form=None, erro=None, 
     if form is None:
         form = {"nome": editar.nome, "perimetro": editar.perimetro or ""} if editar else {"nome": "", "perimetro": ""}
     lista = indices.listar(conn)
+    painel = dashboard.construir_painel(conn)  # a comparação com o património (saiu do painel a 11/12/2026)
     contexto = {
+        "comparacoes": painel.comparacoes if painel else (), "mes_painel": painel.mes if painel else None,
         "lista": lista, "editar": editar, "form": form, "erro": erro, "msg": msg, "erro_geral": erro_geral,
         "aviso_backup": aviso_backup, "categorias": categorias.listar(conn), "rotulos": categorias.rotulos(conn),
         "valores": {

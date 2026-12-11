@@ -21,6 +21,53 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 11/12/2026 — painel-redesenhado-e-ecra-planos-pwm
+Esquema **v10** (sem mudança) · 940 testes (919 + 21), corridos pelo Claude no venv do Windows
+
+**Objetivo:** implementar `docs/especificacao-painel.md` (fases 1 a 3 e parte da 4). Decisão do dono no início:
+**os planos e o Desafio passam a ter um ecrã próprio.**
+
+**Ecrã `/planos` ("Planos e Desafio", barra lateral).** Novos `app/rotas_planos.py` e `app/templates/planos.html`.
+Só lê: usa `dashboard.construir_painel` (os mesmos números que o painel mostrava). Mostra o progresso do Desafio das
+52 semanas (as quatro partes de sempre) e uma tabela com os aportes do mês das plataformas com plano (aporte, plano,
+"cumprido" / "em falta: X" / "por registar neste mês"). A secção "Planos" saiu do painel.
+
+**Painel em cinco blocos** (`app/templates/dashboard.html` reescrito; lógica nova em **`app/painel_blocos.py`**, para
+o `dashboard.py` não crescer):
+1. **Destaque:** património líquido; variação face ao mês anterior em valor e % (`destaque`), dividida em dinheiro
+   novo + rendimento (+ "outros" = plataformas novas e reavaliação da casa, a mesma divisão de `Crescimento`);
+   variação desde dezembro do ano anterior (ou desde o primeiro mês, se os registos começaram este ano); gráfico em
+   área só com o total e o filtro "Este ano / Desde o início" (as séries por categoria saíram do gráfico).
+2. **Quatro indicadores**, cada um um link: taxa de poupança do último mês completo (`/extrato?mes=`), fundo de
+   liberdade em meses (para a secção da despesa de referência), perímetro vs índice (`indicador_indice`: prefere um
+   índice com perímetro e o ano civil; sem dois valores no ano usa "desde o início") e imposto latente com o património
+   depois de impostos (`/fiscal`). Sem dados, o cartão diz porquê (nunca 0).
+3. **Contas** agrupadas por categoria (total do grupo; por plataforma a variação do mês e o saldo). Campo novo
+   `Cartao.variacao_cent` em `dashboard.py` (saldo do mês − saldo do mês anterior; None no primeiro registo). Ganho,
+   aporte e plano de cada conta deixam o painel (estão no check-in e em `/planos`).
+4. **Alocação** por classe de ativo: barra empilhada e legenda com % e alvo ("sem alvo" quando não há); detalhe em `/ips`.
+5. **Precisa de atenção** (`atencao`): avisos primeiro (check-in por fazer, plataformas sem registo no mês, ganho
+   negativo, aportes abaixo do plano, semanas do Desafio em falta, movimentos por classificar com link para o mês a
+   rever, alocação fora da margem do IPS) e informação no fim (juros por confirmar, valor sem classe de ativo, data do
+   próximo check-in). Sem avisos: "Nada pendente". O banner "O último check-in é de…" passou a ser este item.
+
+Botão "Fazer o check-in" no cabeçalho. Banners da cópia de segurança, da cópia externa e das mensagens sem mudança.
+
+**O que saiu do painel e onde ficou** (regra da secção 3 da especificação): comparação com índices → **`/indices`**
+(bloco novo `_comparacao.html`, com os botões de período); alocação por classe com o detalhe → `/ips` (já lá estava);
+impostos latentes → `/fiscal`; Certificados de Aforro → `/aforro`; cartão "Último mês completo" → indicador + `/extrato`;
+donut por categoria → substituído pelas contas agrupadas; planos e Desafio → `/planos`.
+**Ainda no painel, em "Mais detalhe", por não terem casa:** o gráfico "De onde veio o crescimento" e a cobertura do
+fundo de liberdade com o campo da despesa mensal de referência. Onde ficam: **por decidir pelo dono**.
+
+**Testes:** `tests/test_painel_blocos.py` (16) e `tests/test_main_planos.py` (5); testes do painel antigo atualizados
+(comparação em `/indices`, Aforro em `/aforro`, indicadores no lugar do cartão do último mês, IPS e fiscal).
+**Verificado:** browser com a base de demonstração (`seed_demo`, base temporária) a 1280 e 420 px, sem scroll
+horizontal nem erros de JavaScript em `/`, `/planos` e `/indices`; o "€" já não parte para a linha de baixo nas
+tabelas de `/planos` e da comparação. **Por confirmar:** o aspeto com os dados reais.
+
+---
+
 ## Sessão 10/12/2026 (continuação) — agente-ia-descartado-e-proposta-visual-painel-pwm
 Esquema **v10** (sem mudança) · sem alterações de código; testes não corridos nesta sessão (último número: 919)
 
