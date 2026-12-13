@@ -21,6 +21,28 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 13/12/2026 — instrucao-analista-patrimonial-pwm
+Esquema **v10** (sem mudança) · 959 testes (sem mudança de código; não corridos nesta sessão)
+
+**Objetivo:** adaptar ao PWM uma instrução genérica de "analista CFA Nível III" trazida pelo dono, para usar em
+conversas de análise patrimonial. Commit: `b59ba94`.
+
+**Ficheiro novo:** `docs/instrucao-analista.md`. Decisões:
+- Escala de família (casa com crédito à Euribor, fundo de liberdade, ETF, PPR, P2P, cripto, Certificados de Aforro),
+  em vez de cliente HNWI; liga-se aos ecrãs da app (`/ips`, `/fiscal`, `/indices`, extrato).
+- Analista que explica e compara, não consultor: as decisões são do casal (igual ao princípio "a app não sugere alvos").
+- Sem Black-Litterman nem otimização média-variância, e sem rácios de risco como conclusão enquanto o histórico tiver
+  menos de ~36 meses (dados desde 10/2026).
+- Bandas de reequilíbrio = margem por classe do IPS; a regra 5/25 fica só como referência.
+- Fiscalidade: acrescentado o englobamento obrigatório (desde 2023) de mais-valias de títulos com menos de 365 dias
+  para o último escalão, juros do Aforro e PPR. **Por confirmar:** o número do art. 10.º do CIRS sobre cripto (o
+  original dizia n.º 22) e os limites do PPR no ano em causa.
+- Uma análise que vire funcionalidade segue o `CLAUDE.md` (cêntimos, testes fictícios, registo técnico).
+
+**Verificado:** grep sem nomes da família, bancos ou valores em euros no ficheiro.
+
+---
+
 ## Sessão 11/12/2026 (continuação) — aviso-sair-beforeunload-pwm
 Esquema **v10** (sem mudança) · 959 testes (945 + 14), corridos pelo Claude no venv do Windows
 
