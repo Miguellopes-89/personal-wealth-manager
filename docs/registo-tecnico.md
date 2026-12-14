@@ -21,6 +21,38 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 14/12/2026 — ips-composicao-e-custos-fiscais-pwm
+Esquema **v10** (sem mudança) · 959 testes (corridos pelo Claude no venv do Windows no início; sem mudança de código)
+
+**Objetivo:** preencher na app, com os dados reais, o que o código da v9 deixou à espera: composição das plataformas
+por classe (`/ips`), custo de aquisição e taxa (`/fiscal`), textos e alvos do IPS. Os valores ficam na base real e no
+`estado-projeto.md` (fora do Git); aqui ficam só as regras seguidas, válidas para quem repetir o exercício.
+
+**Composição (`/ips`):**
+- Corretoras: peso de cada posição pelo valor de mercado, com o dinheiro parado em "Liquidez" (faz parte do saldo do
+  check-in). Fundo misto tipo LifeStrategy 80: 80 % ações, 20 % obrigações. ETF de CLO AAA em "Obrigações" (decisão do dono).
+- PPR: alocação por classe da ficha mensal do fundo. "Monetário"/"Depósitos" → Liquidez; "Alternativos" e "Outros
+  Fundos" → Outros. Ficha que soma 101 % por arredondamento: tira-se o ponto à maior classe (a app exige 100,00 %).
+
+**Custo fiscal (`/fiscal`):**
+- A data do custo deve ser a **data de leitura do último check-in**, e o custo o desse dia: `fiscal._aportes_depois` soma
+  os aportes dos check-ins posteriores. Se o custo for lido dias depois, tiram-se os depósitos feitos depois da leitura,
+  que entram pelo aporte do check-in seguinte (sem isso contam duas vezes).
+- Corretoras: custo = valor atual − ganho não realizado (não o "Total L/P", que inclui vendas antigas já realizadas);
+  o dinheiro parado entra pelo valor. PPR: soma das entregas.
+- **Taxa do PPR verificada** no art. 21.º do EBF (versão consolidada de 17/08/2026 no Diário da República): reembolso
+  nas condições da lei = 2/5 do rendimento à taxa autónoma de 20 % (**8 % efetivos**); fora delas, **21,5 %** e
+  devolução das deduções majoradas em 10 % por ano (salvo 5 anos desde a entrega e uma situação da lei). Dedução à
+  coleta: 20 % das entregas, até 400 € (< 35 anos), 350 € (35–50) ou 300 € (> 50). Isto resolve o "limites do PPR"
+  marcado por confirmar em `docs/instrucao-analista.md` na sessão anterior (o ficheiro não foi alterado).
+  A app mostra só o imposto sobre o ganho; a devolução das deduções não entra.
+
+**IPS:** textos escritos pelo dono a partir das suas respostas; alvos provisórios = alocação atual arredondada, sem
+margens (decisão do dono: a app e o Claude não propõem alvos). **Ideia para código, não feita:** alvo da liquidez em
+meses de despesa (a reserva do casal é um valor em euros, e em percentagem o alvo desce à medida que o património cresce).
+
+---
+
 ## Sessão 13/12/2026 — instrucao-analista-patrimonial-pwm
 Esquema **v10** (sem mudança) · 959 testes (sem mudança de código; não corridos nesta sessão)
 
