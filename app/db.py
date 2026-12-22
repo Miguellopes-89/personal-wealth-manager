@@ -10,7 +10,7 @@ import sqlite3
 import unicodedata
 from pathlib import Path
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 # 2: registos_mensais.data_leitura; 3: tabela configuracao; 4: tabela depositos_desafio;
 # 5: tabela categorias (editáveis na app) e plataformas.categoria passa a apontar para ela;
 # 6: tabelas indices e valores_indice (comparação com índices de referência)
@@ -19,6 +19,7 @@ SCHEMA_VERSION = 10
 # 9: IPS e classes de ativo (classes_plataforma, ips_alvos, ips_textos) e visão fiscal (fiscal_plataforma)
 # 10: extrato da Conta Principal (extrato_importacoes, extrato_movimentos, extrato_grupos, extrato_categorias,
 #     extrato_rotas, extrato_rota_destinos, extrato_regras) e categorias iniciais do extrato
+# 11: extrato_movimentos.repeticao, na chave natural: dois movimentos iguais no mesmo dia com o mesmo saldo
 
 # Categorias criadas com a base (ou na migração para a v5): (código, nome no ecrã, cor).
 # Depois disso vivem na tabela `categorias` e editam-se na app; o código nunca muda.
@@ -85,6 +86,25 @@ _MARCA_V5 = "REFERENCES categorias(codigo)"
 _COLUNA_DATA_LEITURA = (
     "data_leitura TEXT CHECK (data_leitura IS NULL OR COALESCE(date(data_leitura) = data_leitura, 0))"
 )
+
+
+def _sql_movimentos(tabela: str) -> str:
+    return f"""CREATE TABLE IF NOT EXISTS {tabela} (
+    id            INTEGER PRIMARY KEY,
+    importacao_id INTEGER NOT NULL REFERENCES extrato_importacoes(id) ON DELETE RESTRICT,
+    data_operacao TEXT    NOT NULL CHECK (COALESCE(date(data_operacao) = data_operacao, 0)),
+    data_valor    TEXT    NOT NULL CHECK (COALESCE(date(data_valor) = data_valor, 0)),
+    descricao     TEXT    NOT NULL,
+    montante_cent INTEGER NOT NULL,
+    saldo_cent    INTEGER NOT NULL,
+    categoria_id  INTEGER REFERENCES extrato_categorias(id) ON DELETE RESTRICT,
+    origem        TEXT    CHECK (origem IS NULL OR origem IN ('regra', 'manual')),
+    regra_id      INTEGER REFERENCES extrato_regras(id) ON DELETE SET NULL,
+    repeticao     INTEGER NOT NULL DEFAULT 1 CHECK (repeticao >= 1),
+    UNIQUE (data_operacao, data_valor, descricao, montante_cent, saldo_cent, repeticao),
+    CHECK ((categoria_id IS NULL) = (origem IS NULL))
+);
+"""
 
 
 def _sql_plataformas(tabela: str) -> str:
@@ -283,21 +303,9 @@ CREATE TABLE IF NOT EXISTS extrato_regras (
 
 -- Movimentos: chave natural com o saldo corrido, que distingue duas compras iguais no mesmo dia. Carregar o mesmo
 -- ficheiro duas vezes, ou extratos sobrepostos, não duplica nada. Sem categoria = "Por classificar".
-CREATE TABLE IF NOT EXISTS extrato_movimentos (
-    id            INTEGER PRIMARY KEY,
-    importacao_id INTEGER NOT NULL REFERENCES extrato_importacoes(id) ON DELETE RESTRICT,
-    data_operacao TEXT    NOT NULL CHECK (COALESCE(date(data_operacao) = data_operacao, 0)),
-    data_valor    TEXT    NOT NULL CHECK (COALESCE(date(data_valor) = data_valor, 0)),
-    descricao     TEXT    NOT NULL,
-    montante_cent INTEGER NOT NULL,
-    saldo_cent    INTEGER NOT NULL,
-    categoria_id  INTEGER REFERENCES extrato_categorias(id) ON DELETE RESTRICT,
-    origem        TEXT    CHECK (origem IS NULL OR origem IN ('regra', 'manual')),
-    regra_id      INTEGER REFERENCES extrato_regras(id) ON DELETE SET NULL,
-    UNIQUE (data_operacao, data_valor, descricao, montante_cent, saldo_cent),
-    CHECK ((categoria_id IS NULL) = (origem IS NULL))
-);
-CREATE INDEX IF NOT EXISTS extrato_movimentos_mes ON extrato_movimentos (data_operacao);
+-- `repeticao` (v11): 1 na primeira vez que a chave aparece no ficheiro, 2 na segunda... Uma saída, a sua devolução e
+-- a mesma saída outra vez, no mesmo dia, deixam duas linhas iguais até no saldo.
+{_sql_movimentos("extrato_movimentos")}CREATE INDEX IF NOT EXISTS extrato_movimentos_mes ON extrato_movimentos (data_operacao);
 """
 
 
@@ -364,6 +372,31 @@ def _reconstruir_plataformas(conn: sqlite3.Connection) -> None:
         conn.execute("PRAGMA foreign_keys = ON")
 
 
+def _reconstruir_movimentos(conn: sqlite3.Connection) -> None:
+    """10 -> 11: acrescenta `repeticao` à chave natural de `extrato_movimentos` (o SQLite não muda um UNIQUE).
+
+    Tudo numa transação, com os mesmos ids e categorias; nenhuma tabela aponta para esta, por isso as chaves
+    estrangeiras ficam ligadas. As linhas que existiam são todas a 1.ª repetição (a chave antiga era única).
+    """
+    colunas = ("id, importacao_id, data_operacao, data_valor, descricao, montante_cent, saldo_cent, categoria_id, "
+               "origem, regra_id")
+    conn.commit()
+    conn.execute("BEGIN")
+    try:
+        antes = conn.execute("SELECT COUNT(*) FROM extrato_movimentos").fetchone()[0]
+        conn.execute(_sql_movimentos("extrato_movimentos_v11"))
+        conn.execute(f"INSERT INTO extrato_movimentos_v11 ({colunas}) SELECT {colunas} FROM extrato_movimentos")
+        conn.execute("DROP TABLE extrato_movimentos")
+        conn.execute("ALTER TABLE extrato_movimentos_v11 RENAME TO extrato_movimentos")
+        conn.execute("CREATE INDEX extrato_movimentos_mes ON extrato_movimentos (data_operacao)")
+        if conn.execute("SELECT COUNT(*) FROM extrato_movimentos").fetchone()[0] != antes:
+            raise RuntimeError("Migração para a versão 11 abortada: número de movimentos diferente")
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+
+
 def _migrar(conn: sqlite3.Connection) -> None:
     """Atualiza uma base criada por uma versão anterior do esquema, sem perder dados."""
     if "data_leitura" not in _colunas(conn, "registos_mensais"):  # versão 1 -> 2
@@ -375,6 +408,8 @@ def _migrar(conn: sqlite3.Connection) -> None:
     sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'plataformas'").fetchone()[0]
     if _MARCA_V5 not in sql:  # 4 -> 5
         _reconstruir_plataformas(conn)
+    if "repeticao" not in _colunas(conn, "extrato_movimentos"):  # 10 -> 11
+        _reconstruir_movimentos(conn)
 
 
 def _sem_acentos(texto: str) -> str:

@@ -21,8 +21,8 @@ from pathlib import Path
 from app import backup, db
 
 # Colunas acrescentadas ao fim de uma tabela em versões posteriores do esquema: as cópias antigas não as
-# têm e continuam a restaurar-se (ficam NULL). Qualquer outra coluna em falta continua a ser erro.
-COLUNAS_OPCIONAIS = {"registos_mensais": ("data_leitura",)}
+# têm e continuam a restaurar-se (ficam com o valor por defeito da coluna). Qualquer outra coluna em falta continua a ser erro.
+COLUNAS_OPCIONAIS = {"registos_mensais": ("data_leitura",), "extrato_movimentos": ("repeticao",)}
 # Tabelas acrescentadas em versões posteriores: uma cópia antiga sem o CSV restaura-se com a tabela vazia.
 # `categorias` (v5): uma cópia antiga sem o CSV fica com as categorias de origem, as únicas que existiam até à v4.
 # Extrato (v10): uma cópia antiga sem `extrato_grupos.csv` fica com os grupos e categorias iniciais.
@@ -50,7 +50,7 @@ def _carregar_tabela(conn: sqlite3.Connection, tabela: str, ficheiro: Path) -> i
         if tabela in TABELAS_OPCIONAIS:
             return 0
         raise FileNotFoundError(f"Falta o ficheiro {ficheiro.name} na cópia")
-    colunas = [(r["name"], r["type"].upper()) for r in conn.execute(f"PRAGMA table_info({tabela})")]
+    colunas = [(r["name"], r["type"].upper(), bool(r["notnull"])) for r in conn.execute(f"PRAGMA table_info({tabela})")]
     nomes = [c[0] for c in colunas]
 
     with open(ficheiro, newline="", encoding="utf-8-sig") as f:
@@ -73,9 +73,9 @@ def _carregar_tabela(conn: sqlite3.Connection, tabela: str, ficheiro: Path) -> i
             if len(linha) != len(nomes):
                 raise ValueError(f"{ficheiro.name} linha {n}: {len(linha)} colunas, esperadas {len(nomes)}")
             valores = []
-            for (nome, tipo), texto in zip(colunas, linha):
-                if texto == "":
-                    valores.append(None)
+            for (nome, tipo, obrigatoria), texto in zip(colunas, linha):
+                if texto == "":  # o CSV não distingue NULL de texto vazio: numa coluna NOT NULL só pode ser vazio
+                    valores.append("" if obrigatoria and tipo == "TEXT" else None)
                 elif tipo == "INTEGER":
                     try:  # o SQLite aceitaria texto numa coluna INTEGER sem protestar
                         inteiro = int(texto)

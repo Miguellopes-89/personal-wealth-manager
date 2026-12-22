@@ -107,3 +107,12 @@ def test_definir_substitui_e_apagar(conn):
 def test_tabela_valida_os_dados(conn, sql):
     with pytest.raises(Exception):
         conn.execute(sql)
+
+
+def test_data_do_custo_entre_leituras_avisa(conn):
+    fiscal.definir(conn, 1, 95000, date(2026, 11, 15), 2800)
+    assert fiscal.resumo(conn).linhas[0].leitura_anterior == date(2026, 11, 1)
+    fiscal.definir(conn, 1, 95000, date(2026, 11, 1), 2800)  # a data de uma leitura
+    assert fiscal.resumo(conn).linhas[0].leitura_anterior is None
+    fiscal.definir(conn, 1, 95000, date(2026, 9, 15), 2800)  # antes da primeira leitura: nada a comparar
+    assert fiscal.resumo(conn).linhas[0].leitura_anterior is None

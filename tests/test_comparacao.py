@@ -169,3 +169,20 @@ def test_indices_mostra_a_comparacao(monkeypatch, tmp_path):
         assert "Ações mundo" in r.text and "+1,00 %" in r.text and "+2,00 %" in r.text and "−1,00 p.p." in r.text
         assert "Faltam dados" in r.text  # a inflação só tem um valor
         assert 'data-periodo-bloco="ano" hidden' in r.text
+
+
+def test_levantamento_conta_no_fim_do_mes(conn):
+    # 1000 € rendem 10 € e levantam-se 900 €: 1 %, e não 10 € sobre os 100 € que ficaram.
+    a = _plat(conn, "Corretora A", "investimento")
+    _reg(conn, a, "2026-01", 1000); _reg(conn, a, "2026-02", 110, -900)
+    conn.commit()
+    _indice(conn, "Ações", "investimento", {"2026-01": 1000000, "2026-02": 1000000})
+    assert _comparacao(conn, "Ações").tudo.carteira == Fraction(1, 100)
+
+
+def test_levantamento_total_conta_o_ganho_do_mes(conn):
+    a = _plat(conn, "Corretora A", "investimento")
+    _reg(conn, a, "2026-01", 1000); _reg(conn, a, "2026-02", 0, -1010)
+    conn.commit()
+    _indice(conn, "Ações", "investimento", {"2026-01": 1000000, "2026-02": 1000000})
+    assert _comparacao(conn, "Ações").tudo.carteira == Fraction(1, 100)

@@ -7,8 +7,9 @@ Regras de docs/especificacao-extratos.md:
   poupança como o que saiu (positivo), com os reembolsos e os levantamentos de plataformas a abater;
 - **taxa de poupança = (receitas − despesas) ÷ receitas**, em fração exata, arredondada só na apresentação;
 - movimentos internos e por classificar ficam à parte: não são receita, despesa nem poupança;
-- um mês está **completo** quando há um extrato gerado depois do último dia desse mês; só meses completos entram na
-  média dos últimos 6 meses.
+- um mês está **completo** quando há um extrato gerado depois do último dia desse mês e os saldos dos seus movimentos
+  ligam uns aos outros (`quebras`: um buraco entre extratos deixa o mês parcial); só meses completos entram na média
+  dos últimos 6 meses. Um primeiro mês que comece a meio não se deteta: não há saldo anterior a que o ligar.
 
 Créditos (fase 5, secção 7 da especificação): as prestações estão em categorias de despesa ligadas a uma plataforma
 da categoria Créditos. Os juros da prestação debitada no mês M são `−ganho` do registo dessa plataforma no check-in
@@ -76,6 +77,7 @@ class Credito:
     juros_cent: int | None  # −ganho do registo de M+1; None = falta um dos check-ins (`falta`)
     falta: str | None = None  # o mês (AAAA-MM) do check-in que falta para saber os juros
     aviso: str | None = None  # juros impossíveis: a prestação conta inteira como despesa
+    sem_saldo_inicial: bool = False  # o crédito só entrou no check-in depois deste mês: nunca se separam
     categorias: tuple[tuple[int, int], ...] = ()  # (categoria_id, prestação) de cada categoria ligada
 
     @property
@@ -119,6 +121,7 @@ class ResumoMes:
     internos: tuple[Interno, ...] = ()
     creditos: tuple[Credito, ...] = ()
     capital_cent: int = 0  # capital amortizado: já tirado das despesas e somado à poupança
+    quebra: tuple[str, str] | None = None  # buraco no extrato que toca neste mês (dias AAAA-MM-DD, ver `quebras`)
 
     @property
     def mes_seguinte(self) -> str:
@@ -153,11 +156,59 @@ class ResumoMes:
 
 
 def meses_completos(conn: sqlite3.Connection) -> set[str]:
-    """Meses (com movimentos) para os quais existe um extrato gerado depois do último dia do mês."""
+    """Meses (com movimentos) para os quais existe um extrato gerado depois do último dia do mês, sem quebras."""
     geracao = conn.execute("SELECT MAX(data_geracao) FROM extrato_importacoes").fetchone()[0]
     if geracao is None:
         return set()
-    return {m for m in meses(conn) if ultimo_dia(m) < geracao}
+    com_quebra = _quebra_por_mes(conn)
+    return {m for m in meses(conn) if ultimo_dia(m) < geracao and m not in com_quebra}
+
+
+def quebras(conn: sqlite3.Connection) -> list[tuple[str, str]]:
+    """Pares (dia, dia seguinte com movimentos) entre os quais faltam movimentos: o saldo do segundo não parte do
+    saldo em que o primeiro acabou. O mesmo dia duas vezes = a falha está dentro desse dia.
+
+    Primeiro vê-se o extrato inteiro sem olhar para as datas: se todos os movimentos cabem num só caminho de saldos,
+    não falta nada (o banco pode listar um movimento fora da ordem das datas). Só se não couberem se procura o dia.
+    A ordem dentro de um dia não fica gravada, por isso cada dia trata-se como um caminho de saldos: cada movimento
+    vai de `saldo - montante` a `saldo`. Um saldo de onde se sai mais vezes do que se chega é o início do dia; o
+    contrário é o fim. Um dia sem início nem fim volta ao ponto de partida (ex.: uma saída e a sua devolução).
+    """
+    por_dia: dict[str, list[tuple[int, int]]] = {}
+    for r in conn.execute("SELECT data_operacao, montante_cent, saldo_cent FROM extrato_movimentos ORDER BY data_operacao"):
+        por_dia.setdefault(r["data_operacao"], []).append((r["saldo_cent"] - r["montante_cent"], r["saldo_cent"]))
+    total: dict[int, int] = {}
+    for de, para in (p for passos in por_dia.values() for p in passos):
+        total[de] = total.get(de, 0) + 1
+        total[para] = total.get(para, 0) - 1
+    if sum(g for g in total.values() if g > 0) <= 1:
+        return []
+    resultado: list[tuple[str, str]] = []
+    dia_anterior: str | None = None
+    fins_anteriores: set[int] = set()
+    for dia, passos in por_dia.items():
+        grau: dict[int, int] = {}
+        for de, para in passos:
+            grau[de] = grau.get(de, 0) + 1
+            grau[para] = grau.get(para, 0) - 1
+        inicios = {s for s, g in grau.items() if g > 0} or set(grau)
+        fins = {s for s, g in grau.items() if g < 0}
+        liga = fins_anteriores & inicios
+        if dia_anterior is not None and not liga:
+            resultado.append((dia_anterior, dia))
+        if sum(g for g in grau.values() if g > 0) > 1:
+            resultado.append((dia, dia))
+        dia_anterior, fins_anteriores = dia, fins or liga or set(grau)
+    return resultado
+
+
+def _quebra_por_mes(conn: sqlite3.Connection) -> dict[str, tuple[str, str]]:
+    """{mês: primeira quebra que lhe toca}. Não se sabe em que dia está o buraco: contam o mês de antes e o de depois."""
+    resultado: dict[str, tuple[str, str]] = {}
+    for de, ate in quebras(conn):
+        for mes in (de[:7], ate[:7]):
+            resultado.setdefault(mes, (de, ate))
+    return resultado
 
 
 def meses(conn: sqlite3.Connection) -> list[str]:
@@ -182,7 +233,8 @@ def _somas(conn: sqlite3.Connection) -> dict[str, dict[str, tuple[int, int]]]:
 
 
 def _resumo(mes: str, somas: dict[str, tuple[int, int]], completo: bool,
-            internos: tuple[Interno, ...] = (), creditos: tuple[Credito, ...] = ()) -> ResumoMes:
+            internos: tuple[Interno, ...] = (), creditos: tuple[Credito, ...] = (),
+            quebra: tuple[str, str] | None = None) -> ResumoMes:
     def soma(tipo: str) -> int:
         return somas.get(tipo, (0, 0))[0]
 
@@ -201,6 +253,7 @@ def _resumo(mes: str, somas: dict[str, tuple[int, int]], completo: bool,
         internos=internos,
         creditos=creditos,
         capital_cent=capital,
+        quebra=quebra,
     )
 
 
@@ -249,6 +302,9 @@ def creditos(conn: sqlite3.Connection) -> dict[str, tuple[Credito, ...]]:
             """SELECT r.plataforma_id, r.mes, r.saldo_cent, r.aporte_cent FROM registos_mensais r
                JOIN plataformas p ON p.id = r.plataforma_id WHERE p.categoria = 'credito'""")
     }
+    primeiro_registo: dict[int, str] = {}
+    for pid, mes_registo in sorted(registos):
+        primeiro_registo.setdefault(pid, mes_registo)
     resultado: dict[str, tuple[Credito, ...]] = {}
     for mes, por_plataforma in prestacoes.items():
         seguinte = mes_seguinte(mes)
@@ -257,6 +313,7 @@ def creditos(conn: sqlite3.Connection) -> dict[str, tuple[Credito, ...]]:
             prestacao = sum(por_categoria.values())
             antes, depois = registos.get((pid, mes)), registos.get((pid, seguinte))
             juros = falta = aviso = None
+            sem_saldo_inicial = primeiro_registo.get(pid, mes) > mes
             if depois is None:
                 falta = seguinte
             elif antes is None:
@@ -271,7 +328,7 @@ def creditos(conn: sqlite3.Connection) -> dict[str, tuple[Credito, ...]]:
                 elif juros > prestacao:
                     aviso = (f"juros ({calc.formatar_euros(juros)}) maiores do que a prestação: confira o check-in "
                              f"de {calc.formatar_mes(seguinte)}")
-            lista.append(Credito(pid, nomes[pid], prestacao, juros, falta, aviso,
+            lista.append(Credito(pid, nomes[pid], prestacao, juros, falta, aviso, sem_saldo_inicial,
                                  tuple(sorted(por_categoria.items()))))
         resultado[mes] = tuple(lista)
     return resultado
@@ -281,7 +338,7 @@ def resumo_mes(conn: sqlite3.Connection, mes: str) -> ResumoMes:
     """Resumo de um mês (AAAA-MM), com o detalhe dos movimentos internos."""
     calc.mes_para_indice(mes)
     return _resumo(mes, _somas(conn).get(mes, {}), mes in meses_completos(conn), _internos(conn, mes),
-                   creditos(conn).get(mes, ()))
+                   creditos(conn).get(mes, ()), _quebra_por_mes(conn).get(mes))
 
 
 def evolucao(conn: sqlite3.Connection) -> list[ResumoMes]:

@@ -326,3 +326,41 @@ def test_ecra_mes_invalido_cai_no_por_defeito(cliente, mes):
     r = cliente.get("/extrato", params={"mes": mes})
     assert r.status_code == 200
     assert 'href="/extrato?mes=2026-11#resumo" aria-current="page"' in r.text
+
+
+# --- mês completo: os saldos têm de ligar -----------------------------------------------------------------------
+
+def _gravar_extrato(conn, movs, saldo, geracao):
+    lista = []
+    for data, montante in movs:
+        saldo += montante
+        lista.append(Movimento(data, data, "Movimento fictício", montante, saldo))
+    extrato.gravar(conn, Extrato(geracao, tuple(lista)))
+    return saldo
+
+
+def test_buraco_entre_extratos_deixa_os_meses_parciais(conn):
+    fim = _gravar_extrato(conn, [("2026-09-02", -100), ("2026-09-20", -200)], 100000, "2026-10-01")
+    fim = _gravar_extrato(conn, [("2026-10-02", -300), ("2026-10-15", -400)], fim, "2026-10-16")
+    # faltam os movimentos de 16 a 31 de outubro (-5000)
+    _gravar_extrato(conn, [("2026-11-02", -500), ("2026-12-01", -600)], fim - 5000, "2026-12-02")
+    assert er.quebras(conn) == [("2026-10-15", "2026-11-02")]
+    assert er.meses_completos(conn) == {"2026-09"}
+    r = er.resumo_mes(conn, "2026-10")
+    assert not r.completo and r.quebra == ("2026-10-15", "2026-11-02")
+
+    _gravar_extrato(conn, [("2026-10-20", -5000)], fim, "2026-12-03")  # o extrato que faltava
+    assert er.quebras(conn) == [] and er.meses_completos(conn) == {"2026-09", "2026-10", "2026-11"}
+
+
+def test_dia_que_volta_ao_mesmo_saldo_nao_e_quebra(conn):
+    _gravar_extrato(conn, [("2026-10-01", -100), ("2026-10-02", -5000), ("2026-10-02", 5000), ("2026-10-02", -5000),
+                           ("2026-10-02", 5000), ("2026-10-03", 0), ("2026-10-04", -1)], 100000, "2026-11-01")
+    assert er.quebras(conn) == []
+
+
+def test_movimento_fora_da_ordem_das_datas_nao_e_quebra(conn):
+    _gravar_extrato(conn, [("2026-10-01", -100), ("2026-10-03", -200), ("2026-10-02", -300), ("2026-10-04", -400)],
+                    100000, "2026-11-01")
+    assert er.quebras(conn) == []
+    assert er.meses_completos(conn) == {"2026-10"}

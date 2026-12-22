@@ -31,7 +31,8 @@
   {% for l in r.linhas %}
     <tr{% if editar and l.plataforma_id == editar.id %} class="a-editar"{% endif %}>
       <td>{{ l.nome }}<div class="sub">custo a {{ l.data_custo|data }}{% if l.aportes_depois_cent %} + aportes {{ l.aportes_depois_cent|eur }}{% endif %}</div>
-        {% if l.a_atualizar %}<div class="aviso">houve levantamentos depois desta data: atualiza o custo</div>{% endif %}</td>
+        {% if l.a_atualizar %}<div class="aviso">houve levantamentos depois desta data: atualiza o custo</div>{% endif %}
+        {% if l.leitura_anterior %}<div class="aviso">a data do custo não é a de um check-in: um depósito feito entre {{ l.leitura_anterior|data }} e {{ l.data_custo|data }} conta duas vezes. Usa o custo de {{ l.leitura_anterior|data }}</div>{% endif %}</td>
       <td class="num">{{ l.valor_cent|eur }}</td>
       <td class="num">{{ l.custo_cent|eur }}</td>
       <td class="num {{ 'pos' if l.ganho_cent > 0 else ('neg' if l.ganho_cent < 0) }}">{{ l.ganho_cent|eur }}</td>
@@ -65,7 +66,7 @@
     <label class="campo">Data do custo
       <input type="date" name="data_custo" value="{{ form.data_custo }}" required{% if erros.data_custo %} class="erro"{% endif %}>
       {% if erros.data_custo %}<span class="msg-erro">{{ erros.data_custo }}</span>{% endif %}
-      <span class="sub">Os aportes de leituras depois deste dia somam-se ao custo.</span>
+      <span class="sub">Usa a data de um check-in, com o custo desse dia: os aportes das leituras seguintes somam-se.</span>
     </label>
     <label class="campo">Taxa (%)
       <input type="text" inputmode="decimal" name="taxa" value="{{ form.taxa }}" required{% if erros.taxa %} class="erro"{% endif %}>

@@ -78,9 +78,17 @@ def _renomear(origem: Path, destino: Path, tentativas: int = TENTATIVAS_RENOMEAR
 
 
 def _conteudo(conn: sqlite3.Connection) -> dict[str, bytes]:
-    """O CSV de cada tabela já em bytes (UTF-8 com BOM): serve para comparar com a última cópia e para gravar."""
+    """O CSV de cada tabela já em bytes (UTF-8 com BOM): serve para comparar com a última cópia e para gravar.
+
+    O `pwm.bat` faz a cópia antes de a app migrar a base: numa base de uma versão anterior copiam-se as tabelas que
+    já existem (o restauro aceita a falta das novas). Na versão atual, uma tabela em falta continua a ser erro.
+    """
+    tabelas = TABELAS
+    if conn.execute("PRAGMA user_version").fetchone()[0] < db.SCHEMA_VERSION:
+        existentes = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        tabelas = tuple(t for t in TABELAS if t in existentes)
     saida: dict[str, bytes] = {}
-    for tabela in TABELAS:  # nomes fixos acima, nunca vindos de input
+    for tabela in tabelas:  # nomes fixos acima, nunca vindos de input
         cur = conn.execute(f"SELECT * FROM {tabela}")
         buf = io.StringIO(newline="")
         escritor = csv.writer(buf, delimiter=";")

@@ -308,9 +308,20 @@ def de_json(texto: str) -> Extrato:
     return Extrato(data_geracao=geracao, movimentos=movimentos)
 
 
-def _chave(m: Movimento) -> tuple:
-    """Chave natural de um movimento (a mesma do UNIQUE da tabela e a ordem das colunas de `_gravados_entre`)."""
-    return (m.data_operacao, m.data_valor, m.descricao, m.montante_cent, m.saldo_cent)
+def _chaves(movimentos: tuple[Movimento, ...]) -> list[tuple]:
+    """Chave natural de cada movimento, pela mesma ordem (a do UNIQUE da tabela e das colunas de `_gravados_entre`).
+
+    A última parte é a repetição (v11): uma saída, a sua devolução e a mesma saída outra vez, no mesmo dia, dão duas
+    linhas iguais até no saldo. A contagem começa no mais antigo e repete-se noutro extrato: um ficheiro
+    só pode cortar um dia no fim (o dia em que foi gerado).
+    """
+    vistas: dict[tuple, int] = {}
+    chaves = []
+    for m in movimentos:
+        base = (m.data_operacao, m.data_valor, m.descricao, m.montante_cent, m.saldo_cent)
+        vistas[base] = vistas.get(base, 0) + 1
+        chaves.append((*base, vistas[base]))
+    return chaves
 
 
 @dataclass(frozen=True)
@@ -332,7 +343,7 @@ class PreVisualizacao:
 
 def _gravados_entre(conn: sqlite3.Connection, de: str, ate: str) -> list[sqlite3.Row]:
     return conn.execute(
-        "SELECT data_operacao, data_valor, descricao, montante_cent, saldo_cent FROM extrato_movimentos "
+        "SELECT data_operacao, data_valor, descricao, montante_cent, saldo_cent, repeticao FROM extrato_movimentos "
         "WHERE data_operacao BETWEEN ? AND ?",
         (de, ate),
     ).fetchall()
@@ -341,12 +352,12 @@ def _gravados_entre(conn: sqlite3.Connection, de: str, ate: str) -> list[sqlite3
 def _avisos(conn: sqlite3.Connection, extrato: Extrato, gravados: set[tuple]) -> list[str]:
     """Avisos que não impedem gravar: buracos entre extratos, gravados que faltam no ficheiro, data de geração."""
     avisos: list[str] = []
-    chaves = {_chave(m) for m in extrato.movimentos}
-    primeiro, ultimo = extrato.movimentos[0], extrato.movimentos[-1]
+    lista = _chaves(extrato.movimentos)
+    chaves, primeira, ultima = set(lista), lista[0], lista[-1]
 
     # Antes do ficheiro: o saldo antes do 1.º movimento tem de ser o saldo de um movimento do último dia gravado
     # anterior. Se o 1.º movimento já estiver gravado, os extratos sobrepõem-se e ligam-se por aí.
-    if _chave(primeiro) not in gravados:
+    if primeira not in gravados:
         dia = conn.execute(
             "SELECT MAX(data_operacao) FROM extrato_movimentos WHERE data_operacao <= ?", (extrato.data_min,)
         ).fetchone()[0]
@@ -358,7 +369,7 @@ def _avisos(conn: sqlite3.Connection, extrato: Extrato, gravados: set[tuple]) ->
                     "antes do primeiro movimento do ficheiro não é o saldo do último movimento já gravado."
                 )
     # Depois do ficheiro: o 1.º movimento gravado a seguir tem de partir do saldo final do ficheiro.
-    if _chave(ultimo) not in gravados:
+    if ultima not in gravados:
         dia = conn.execute(
             "SELECT MIN(data_operacao) FROM extrato_movimentos WHERE data_operacao >= ?", (extrato.data_max,)
         ).fetchone()[0]
@@ -378,6 +389,12 @@ def _avisos(conn: sqlite3.Connection, extrato: Extrato, gravados: set[tuple]) ->
             f"{_dd_mm_aaaa(extrato.data_max)} que não estão neste ficheiro. Confirme que é o extrato da Conta "
             "Principal e que cobre o período todo."
         )
+    repetidos = sum(1 for c in lista if c[-1] > 1)
+    if repetidos:
+        avisos.append(
+            f"Há {repetidos} movimento(s) igual(is) a outro do mesmo dia até no saldo (ex.: uma saída, a sua devolução e "
+            "a mesma saída outra vez). Gravam-se todos."
+        )
     if extrato.data_geracao is None:
         avisos.append(
             "Não foi possível ler a data de geração na primeira linha do ficheiro: os meses deste extrato não "
@@ -389,13 +406,10 @@ def _avisos(conn: sqlite3.Connection, extrato: Extrato, gravados: set[tuple]) ->
 def pre_visualizar(conn: sqlite3.Connection, extrato: Extrato) -> PreVisualizacao:
     """O que `gravar` faria, sem gravar nada."""
     gravados = {tuple(r) for r in _gravados_entre(conn, extrato.data_min, extrato.data_max)}
-    vistos: set[tuple] = set()
     meses: dict[str, list[int]] = {}
     novas = 0
-    for m in extrato.movimentos:
-        chave = _chave(m)
-        nova = chave not in gravados and chave not in vistos
-        vistos.add(chave)
+    for m, chave in zip(extrato.movimentos, _chaves(extrato.movimentos)):
+        nova = chave not in gravados
         contagem = meses.setdefault(m.mes, [0, 0])
         contagem[0] += 1
         contagem[1] += nova
@@ -430,8 +444,8 @@ def gravar(conn: sqlite3.Connection, extrato: Extrato, agora: datetime | None = 
         antes = conn.total_changes
         conn.executemany(
             "INSERT OR IGNORE INTO extrato_movimentos (importacao_id, data_operacao, data_valor, descricao, "
-            "montante_cent, saldo_cent) VALUES (?, ?, ?, ?, ?, ?)",
-            [(importacao_id, *_chave(m)) for m in extrato.movimentos],
+            "montante_cent, saldo_cent, repeticao) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [(importacao_id, *chave) for chave in _chaves(extrato.movimentos)],
         )
         novas = conn.total_changes - antes
         conn.execute("UPDATE extrato_importacoes SET linhas_novas = ? WHERE id = ?", (novas, importacao_id))

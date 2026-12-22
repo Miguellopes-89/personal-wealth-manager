@@ -41,7 +41,7 @@
       <td>{{ c.nome }}<div class="sub">{{ c.titular }}</div></td>
       <td class="num">{% if c.aporte_cent is none %}—{% else %}{{ c.aporte_cent|eur }}{% endif %}</td>
       <td class="num">{% if c.plano_cent is none %}—{% else %}{{ c.plano_cent|eur }}{% endif %}</td>
-      <td>{% if c.por_registar %}<span class="aviso">por registar neste mês</span>{% elif c.em_falta %}<span class="aviso">em falta: {{ (c.plano_cent - (c.aporte_cent or 0))|eur }}</span>{% else %}<span class="pos">cumprido</span>{% endif %}</td>
+      <td>{% if c.por_registar %}<span class="aviso">por registar neste mês</span>{% elif c.categoria == 'credito' and c.aporte_cent != c.plano_cent %}<span class="sub">prestação diferente do plano: se mudou, atualiza-a em <a href="/plataformas">Plataformas</a></span>{% elif c.em_falta %}<span class="aviso">em falta: {{ (c.plano_cent - (c.aporte_cent or 0))|eur }}</span>{% else %}<span class="pos">cumprido</span>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>

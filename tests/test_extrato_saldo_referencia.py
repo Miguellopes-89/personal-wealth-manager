@@ -363,6 +363,8 @@ def test_ultimo_mes_completo(conn):
     assert er.ultimo_mes_completo(conn) is None
     _gravar(conn, geracao="2026-10-25")  # outubro ainda parcial
     assert er.ultimo_mes_completo(conn) is None
+    with conn:  # os dois extratos fictícios não ligam entre si: recomeça-se
+        conn.execute("DELETE FROM extrato_movimentos")
     _meses_de_despesa(conn, 5)  # extrato gerado a 20/11: outubro completo, novembro parcial
     u = er.ultimo_mes_completo(conn)
     assert u.mes == "2026-10" and u.completo

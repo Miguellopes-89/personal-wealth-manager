@@ -117,7 +117,12 @@ def test_falta_o_check_in_do_proprio_mes(conn):
     _ligar(conn, PRESTACAO, pid)
     _registo(conn, pid, "2026-11", 9955000, 60000)  # primeiro registo do crédito
     (c,) = er.resumo_mes(conn, "2026-10").creditos
-    assert c.juros_cent is None and c.falta == "2026-10"
+    assert c.juros_cent is None and c.falta == "2026-10" and c.sem_saldo_inicial
+
+
+def test_credito_com_saldo_inicial_espera_pelo_check_in(conn, credito):
+    (c,) = er.resumo_mes(conn, "2026-10").creditos
+    assert not c.sem_saldo_inicial
 
 
 def test_juros_maiores_do_que_a_prestacao_avisam(conn, credito):

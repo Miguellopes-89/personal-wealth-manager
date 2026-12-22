@@ -93,6 +93,13 @@ def _aportes_depois(conn: sqlite3.Connection, plataforma_id: int, data_custo: da
     ]
 
 
+def _leitura_anterior(conn: sqlite3.Connection, plataforma_id: int, data_custo: date) -> date | None:
+    """A última leitura antes de `data_custo`, se a data do custo não for ela própria a de uma leitura."""
+    d = conn.execute("SELECT MAX(data_leitura) FROM registos_mensais WHERE plataforma_id = ? AND data_leitura <= ?",
+                     (plataforma_id, data_custo.isoformat())).fetchone()[0]
+    return date.fromisoformat(d) if d and d != data_custo.isoformat() else None
+
+
 def _arredondar(valor_cent: int, taxa: int) -> int:
     """valor × taxa (centésimas de ponto), arredondado ao cêntimo (meio cêntimo para cima). valor >= 0."""
     return (valor_cent * taxa + ips.TOTAL // 2) // ips.TOTAL
@@ -108,6 +115,9 @@ class LinhaFiscal:
     taxa: int
     aportes_depois_cent: int
     a_atualizar: bool  # houve levantamentos depois da data do custo: o custo tem de ser escrito de novo
+    # data do custo entre duas leituras: a leitura anterior (None = a data é a de uma leitura). Um depósito feito
+    # entre as duas datas já está no custo escrito e volta a entrar pelo aporte do check-in seguinte
+    leitura_anterior: date | None = None
 
     @property
     def custo_cent(self) -> int:
@@ -169,6 +179,6 @@ def resumo(conn: sqlite3.Connection) -> ResumoFiscal:
         aportes = _aportes_depois(conn, p["id"], d.data_custo)
         linhas.append(LinhaFiscal(
             p["id"], p["nome"], p["saldo_cent"] or 0, d.custo_cent, d.data_custo, d.taxa,
-            sum(aportes), any(a < 0 for a in aportes),
+            sum(aportes), any(a < 0 for a in aportes), _leitura_anterior(conn, p["id"], d.data_custo),
         ))
     return ResumoFiscal(tuple(linhas), tuple(sem))

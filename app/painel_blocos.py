@@ -117,7 +117,8 @@ def atencao(conn: sqlite3.Connection, painel: dashboard.Painel, ultimo_mes: extr
     for d in painel.desafios:
         if d.em_falta:
             itens.append(ItemAtencao(
-                f"Desafio em {d.plataforma}: {_plural(len(d.em_falta), 'semana', 'semanas')} em falta "
+                f"Desafio{'' if d.ano == hoje.year else f' de {d.ano}'} em {d.plataforma}: "
+                f"{_plural(len(d.em_falta), 'semana', 'semanas')} em falta "
                 f"({calc.formatar_euros(d.em_falta_cent)})", "/planos#desafio"))
     pendentes = _pendentes_extrato(conn)
     if pendentes:
@@ -129,7 +130,8 @@ def atencao(conn: sqlite3.Connection, painel: dashboard.Painel, ultimo_mes: extr
         nomes = ", ".join(l.rotulo for l in painel.classes.fora_da_banda)
         itens.append(ItemAtencao(f"Alocação fora da margem do IPS: {nomes}", "/ips"))
     # Informação: não pede nada já, mas ajuda a ler os números
-    if ultimo_mes is not None and ultimo_mes.creditos_por_confirmar:
+    # Um crédito que só entrou no check-in depois desse mês nunca terá os juros separados: não há nada a esperar.
+    if ultimo_mes is not None and any(not c.sem_saldo_inicial for c in ultimo_mes.creditos_por_confirmar):
         itens.append(ItemAtencao(
             f"Juros dos créditos de {calc.formatar_mes(ultimo_mes.mes)} por confirmar no check-in de "
             f"{calc.formatar_mes(ultimo_mes.mes_seguinte)}", f"/extrato?mes={ultimo_mes.mes}", aviso=False))

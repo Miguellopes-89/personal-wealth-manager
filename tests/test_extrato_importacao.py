@@ -193,3 +193,32 @@ def test_json_estragado_e_recusado(estragar):
 def test_texto_que_nao_e_um_extrato_e_recusado(texto):
     with pytest.raises(ErroExtrato):
         extrato.de_json(texto)
+
+
+REPETIDOS = [
+    ("2026-10-01", "Supermercado X", -5000),
+    ("2026-10-01", "Supermercado X", 5000),
+    ("2026-10-01", "Supermercado X", -5000),
+]
+
+
+def test_saida_devolucao_e_a_mesma_saida_no_mesmo_dia_gravam_se_todas(conn):
+    e = _extrato(REPETIDOS)
+    p = extrato.pre_visualizar(conn, e)
+    assert (p.novas, p.existentes) == (3, 0) and "Gravam-se todos" in p.avisos[0]
+    extrato.gravar(conn, e)
+    assert _contar(conn) == 3
+    assert conn.execute("SELECT SUM(montante_cent) FROM extrato_movimentos").fetchone()[0] == -5000
+
+    p = extrato.pre_visualizar(conn, e)  # o mesmo ficheiro outra vez não duplica
+    assert (p.novas, p.existentes) == (0, 3)
+    extrato.gravar(conn, e)
+    assert _contar(conn) == 3
+
+
+def test_repetido_que_faltava_numa_base_antiga_entra_ao_carregar_outra_vez(conn):
+    e = _extrato(REPETIDOS)
+    extrato.gravar(conn, e)
+    with conn:
+        conn.execute("DELETE FROM extrato_movimentos WHERE repeticao = 2")  # como a v10 gravava
+    assert extrato.pre_visualizar(conn, e).novas == 1

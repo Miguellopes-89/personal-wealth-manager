@@ -628,7 +628,7 @@ def test_base_v9_migra_para_v10_sem_perder_dados(tmp_path):
 
     db.init_db(conn)
 
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 10
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
     assert _conteudo(conn, TABELAS_ATE_V9) == antes
     assert conn.execute("SELECT COUNT(*) FROM extrato_grupos").fetchone()[0] == N_GRUPOS
     assert conn.execute("SELECT COUNT(*) FROM extrato_categorias").fetchone()[0] == N_CATEGORIAS
@@ -723,9 +723,9 @@ def test_copia_v10_restaura_e_copia_v9_tambem(tmp_path):
     conn.execute("INSERT INTO extrato_importacoes VALUES (1, NULL, '2026-10-01', '2026-10-02', 2, 2, "
                  "'2026-12-08 10:00:00')")
     conn.execute("INSERT INTO extrato_movimentos VALUES (1, 1, '2026-10-01', '2026-09-30', '12345678 Gg0000000-E1', "
-                 "-2500, 47500, ?, 'regra', 1)", (corretora,))
+                 "-2500, 47500, ?, 'regra', 1, 1)", (corretora,))
     conn.execute("INSERT INTO extrato_movimentos VALUES (2, 1, '2026-10-02', '2026-10-02', 'Compra; \"x\"', "
-                 "-1, 47499, NULL, NULL, NULL)")
+                 "-1, 47499, NULL, NULL, NULL, 1)")
     conn.commit()
     copia = backup.exportar_csv(conn, tmp_path / "backup", agora=datetime(2026, 12, 8, 12, 0, 0))
 
@@ -742,3 +742,82 @@ def test_copia_v10_restaura_e_copia_v9_tambem(tmp_path):
     assert antiga.execute("SELECT COUNT(*) FROM extrato_grupos").fetchone()[0] == N_GRUPOS  # os iniciais
     assert antiga.execute("SELECT COUNT(*) FROM extrato_categorias").fetchone()[0] == N_CATEGORIAS
     antiga.close()
+
+
+# --- v10 -> v11: repetição na chave dos movimentos ----------------------------------------------------------------
+
+ESQUEMA_V10 = (Path(__file__).parent / "esquema_v10.sql").read_text(encoding="utf-8")
+COLUNAS_V10 = ("id, importacao_id, data_operacao, data_valor, descricao, montante_cent, saldo_cent, categoria_id, "
+               "origem, regra_id")
+
+
+def _base_v10(caminho):
+    conn = db.connect(caminho)
+    conn.executescript(ESQUEMA_V10)
+    farmacia = _uma_categoria(conn, "Farmácia")
+    conn.executescript(
+        f"""
+        INSERT INTO plataformas (id, nome, categoria, titular, ordem) VALUES (4, 'Corretora Exemplo', 'investimento', 'Ana', 10);
+        INSERT INTO registos_mensais VALUES (4, '2026-11', 105000, 5000, '2026-11-01');
+        INSERT INTO extrato_regras (id, padrao, sinal, categoria_id, criada_em) VALUES
+            (3, 'farmacia', 'saida', {farmacia}, '2026-12-08 10:00:00');
+        INSERT INTO extrato_importacoes VALUES (1, '2026-12-08', '2026-10-01', '2026-10-02', 3, 3, '2026-12-08 10:00:00');
+        INSERT INTO extrato_movimentos VALUES
+            (7, 1, '2026-10-01', '2026-10-01', 'Farmacia Y', -730, 49270, {farmacia}, 'regra', 3),
+            (8, 1, '2026-10-02', '2026-10-01', '', -100, 49170, NULL, NULL, NULL),
+            (9, 1, '2026-10-02', '2026-10-02', 'Farmacia Z', -200, 48970, {farmacia}, 'manual', NULL);
+        """
+    )
+    conn.commit()
+    return conn
+
+
+def _movimentos_v10(conn):
+    return [tuple(r) for r in conn.execute(f"SELECT {COLUNAS_V10} FROM extrato_movimentos ORDER BY id")]
+
+
+def test_base_v10_migra_para_v11_sem_perder_dados(tmp_path):
+    conn = _base_v10(tmp_path / "v10.db")
+    outras = [t for t in backup.TABELAS if t != "extrato_movimentos"]
+    antes, movimentos = _conteudo(conn, outras), _movimentos_v10(conn)
+
+    for _ in range(2):  # a segunda vez não muda nada
+        db.init_db(conn)
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 11
+        assert _conteudo(conn, outras) == antes and _movimentos_v10(conn) == movimentos
+        assert {r[0] for r in conn.execute("SELECT repeticao FROM extrato_movimentos")} == {1}
+    assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    # o mesmo esquema de uma base nova, com o índice
+    nova = db.connect(":memory:")
+    db.init_db(nova)
+    consulta = "SELECT name, sql FROM sqlite_master WHERE tbl_name = 'extrato_movimentos' AND sql IS NOT NULL ORDER BY name"
+    normal = lambda c: [(r[0], r[1].replace('"', "").replace("IF NOT EXISTS ", "")) for r in c.execute(consulta)]
+    assert normal(conn) == normal(nova) and len(normal(conn)) == 2
+
+
+def test_copia_de_uma_base_v10_por_migrar_restaura_se(tmp_path):
+    conn = _base_v10(tmp_path / "v10.db")
+    copia = backup.exportar_csv(conn, tmp_path / "backup", agora=datetime(2026, 12, 22, 12, 0, 0))  # antes da migração
+    restauro.restaurar(copia, tmp_path / "restaurada.db")
+    nova = db.connect(tmp_path / "restaurada.db")
+    assert _movimentos_v10(nova) == _movimentos_v10(conn)
+    assert {r[0] for r in nova.execute("SELECT repeticao FROM extrato_movimentos")} == {1}
+    nova.close()
+
+
+def test_copia_antes_da_migracao_leva_as_tabelas_que_existem(tmp_path):
+    conn = _base_v9(tmp_path / "v9.db")  # sem as tabelas do extrato: antes falhava com "no such table"
+    copia = backup.exportar_csv(conn, tmp_path / "backup", agora=datetime(2026, 12, 22, 12, 0, 0))
+    assert {p.stem for p in copia.iterdir()} == set(backup.TABELAS) - set(TABELAS_V10)
+    contagens = restauro.restaurar(copia, tmp_path / "restaurada.db")
+    assert contagens["registos_mensais"] == 2
+
+
+def test_tabela_em_falta_na_versao_atual_continua_a_ser_erro(tmp_path):
+    conn = db.connect(tmp_path / "atual.db")
+    db.init_db(conn)
+    conn.execute("DROP TABLE extrato_movimentos")
+    with pytest.raises(sqlite3.OperationalError):
+        backup.exportar_csv(conn, tmp_path / "backup")

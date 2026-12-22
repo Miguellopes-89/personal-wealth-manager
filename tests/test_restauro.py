@@ -173,3 +173,15 @@ def test_inteiro_fora_do_sqlite_falha_sem_deixar_ficheiro(origem, tmp_path):
     with pytest.raises(ValueError, match="fora do intervalo"):
         restauro.restaurar(copia, destino)
     assert not destino.exists()
+
+
+def test_descricao_vazia_no_extrato_restaura_se(origem, tmp_path):
+    origem.execute("INSERT INTO extrato_importacoes VALUES (1, NULL, '2026-10-01', '2026-10-01', 1, 1, "
+                   "'2026-12-08 10:00:00')")
+    origem.execute("INSERT INTO extrato_movimentos (importacao_id, data_operacao, data_valor, descricao, montante_cent, "
+                   "saldo_cent) VALUES (1, '2026-10-01', '2026-10-01', '', -100, 900)")
+    origem.commit()
+    restauro.restaurar(_exportar(origem, tmp_path), tmp_path / "restaurada.db")
+    nova = db.connect(tmp_path / "restaurada.db")
+    assert _tudo(nova) == _tudo(origem)
+    nova.close()

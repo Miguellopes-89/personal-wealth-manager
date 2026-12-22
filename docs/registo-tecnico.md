@@ -4,7 +4,7 @@ Histórico das alterações relevantes ao código, uma entrada por commit (ou po
 Serve para quem lê o repositório sem ter estado na sessão perceber o que mudou e porquê.
 O que não foi verificado está marcado como "por confirmar".
 
-Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
+Versão atual do esquema da base: **11** (`SCHEMA_VERSION` em `app/db.py`).
 
 | Versão | Mudança | Migração |
 |---|---|---|
@@ -18,14 +18,15 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 | 8 | Categorias `credito` ("Créditos") e `imovel` ("Casa"), protegidas (não se apagam); sem tabelas novas | `garantir_categorias_v8` em `init_db` se a versão era < 8 (nome repetido ganha " (v8)"); o restauro chama-a depois de carregar `categorias.csv` |
 | 9 | Tabelas `classes_plataforma (plataforma_id, classe, peso)`, `ips_alvos (classe, alvo, margem)`, `ips_textos (chave, texto)` e `fiscal_plataforma (plataforma_id, custo_cent, data_custo, taxa)`; pesos, alvos e taxas em centésimas de ponto (45 % = 4500) | `CREATE TABLE IF NOT EXISTS` no arranque; tabelas vazias; cópias anteriores restauram-se sem os quatro CSV |
 | 10 | Extrato da Conta Principal: `extrato_importacoes`, `extrato_movimentos` (`UNIQUE` na chave natural com o saldo corrido), `extrato_grupos` (tipo fixo `receita`/`despesa`/`poupanca`/`interno`), `extrato_categorias`, `extrato_rotas`, `extrato_rota_destinos`, `extrato_regras`; grupos e categorias iniciais com nomes genéricos | `CREATE TABLE IF NOT EXISTS` no arranque; `garantir_categorias_extrato` em `init_db` se a versão era < 10 (só se não houver grupos); o restauro de uma cópia sem `extrato_grupos.csv` fica com os iniciais |
+| 11 | Coluna `extrato_movimentos.repeticao` (≥ 1, por defeito 1), dentro do `UNIQUE` | Tabela refeita em `_reconstruir_movimentos` (mesmos ids, transação); `repeticao` em `COLUNAS_OPCIONAIS` do restauro |
 
 ---
 
 ## Sessão 22/12/2026 — revisao-geral-erros-e-melhorias-pwm
-Esquema **v10** (sem mudança) · 967 testes (959 + 8), corridos pelo Claude no venv do Windows
+Esquema **v11** · 985 testes (959 + 26), corridos pelo Claude no venv do Windows
 
 **Objetivo:** rever o projeto todo à procura de erros. Encontrados 13 (12 reproduzidos com valores fictícios em bases
-temporárias); corrigidos nesta sessão os três que importam antes do check-in de 01/01/2027.
+temporárias) e corrigidos os 13, primeiro os três que importam antes do check-in de 01/01/2027.
 
 **Corrigido:**
 1. **Variação "no ano" do painel** (`painel_blocos.destaque`): partia do check-in de dezembro, que pela convenção da
@@ -39,18 +40,36 @@ temporárias); corrigidos nesta sessão os três que importam antes do check-in 
    quando a dívida desce mais do que o aporte explica. Avisa, não impede. `calcular_serie` recebe `credito` em vez de
    `avisar_ganho_negativo`. Um crédito a 0 % (ganho zero) não avisa.
 
-**Encontrado e por corrigir** (a escolher pelo dono):
-- `extrato_resumo.meses_completos`: um mês com um buraco no extrato passa a completo com um extrato posterior.
-- Chave natural do extrato: −X, +X, −X no mesmo dia com o mesmo descritivo perde a segunda saída sem aviso.
-- `python -m app.backup` corre no `pwm.bat` antes da migração e falha se a base ainda não tiver as tabelas novas. A
-  corrigir antes de qualquer v11.
-- Restauro: um movimento do extrato sem descrição passa a NULL e impede o restauro.
-- `fiscal._aportes_depois`: um depósito já incluído no custo soma-se outra vez se a data do custo não for a de uma leitura.
-- `dashboard._rentabilidades`: um levantamento conta como feito no início do mês e inflaciona a rentabilidade.
-- Uma prestação abaixo do plano (Euribor a descer) conta como "aporte abaixo do plano".
-- Desafio: em janeiro, as semanas em falta do ano anterior desaparecem do painel (continuam no check-in).
-- Script do check-in: com o aporte em `1.000,00`, marcar um domingo não o altera (lido no código, não executado).
-- "Juros por confirmar" aponta para um check-in já impossível quando o crédito só começou depois.
+Estes três estão no commit `50f5f2b`. Os outros dez, pedidos a seguir pelo dono, trazem o esquema **v11**:
+
+4. **Mês completo** (`extrato_resumo.quebras`): além de um extrato gerado depois do fim do mês, os saldos dos movimentos
+   têm de ligar entre si. Um buraco deixa parciais o mês antes e o mês depois dele (não se sabe em que dia está) e
+   `/extrato` diz entre que dias faltam movimentos. Limites: um primeiro mês que comece a meio não se deteta, nem um
+   buraco em que os movimentos em falta somem zero.
+5. **Movimentos repetidos** (`extrato_movimentos.repeticao`, v11): −X, +X, −X no mesmo dia com o mesmo descritivo dava
+   duas linhas iguais até no saldo e a segunda perdia-se. Cada repetição tem agora um número na chave; a pré-visualização
+   avisa que existem. Carregar o mesmo ficheiro outra vez não duplica, e recupera uma linha perdida antes da v11.
+6. **Cópia antes da migração** (`backup._conteudo`): o `pwm.bat` copia antes de a app migrar; numa base de versão
+   anterior copiam-se as tabelas que existem. Na versão atual, uma tabela em falta continua a ser erro.
+7. **Restauro** (`restauro._carregar_tabela`): um campo vazio numa coluna `TEXT NOT NULL` fica texto vazio, não NULL.
+8. **Fiscal** (`LinhaFiscal.leitura_anterior`): aviso quando a data do custo não é a de um check-in, porque um depósito
+   feito entre as duas datas conta duas vezes. Avisa, não corrige: a app não sabe o dia do depósito.
+9. **Rentabilidade** (`dashboard._rentabilidades`): um levantamento (aporte negativo) conta no fim do mês; os aportes
+   continuam no início. Base do mês = saldo anterior + aportes positivos.
+10. **Créditos fora de "aporte abaixo do plano"** (`Cartao.em_falta`): a prestação muda com a Euribor. Em `/planos` uma
+    prestação diferente do plano aparece como nota, sem contar como falta.
+11. **Desafio em janeiro:** o ano anterior continua no painel e em `/planos` enquanto tiver semanas em falta ou por
+    confirmar.
+12. **Script do check-in:** marcar um domingo já soma a um aporte escrito como `1.000,00`. `1.234` (ambíguo, que o
+    servidor recusa) fica como está.
+13. **Juros por confirmar** (`Credito.sem_saldo_inicial`): se o crédito só entrou no check-in depois do mês, o ecrã diz que
+    falta o saldo do início e o painel deixa de o pedir.
+
+**Migração 10 → 11** (`db._reconstruir_movimentos`): a tabela é refeita numa transação, com os mesmos ids, categorias e
+regras; se o número de movimentos não bater, volta tudo atrás. Cópias da v10 (sem a coluna) continuam a restaurar-se.
+
+**Sugestões por decidir pelo dono:** taxas efetivas por tempo de detenção em `/fiscal`; alvo da liquidez em meses de
+despesa; aviso de saldo que muda muito sem aporte; pré-preencher aportes a partir do extrato; simular +1 p.p. na Euribor.
 
 **Regras fiscais verificadas a 22/12/2026 no Portal das Finanças:** art. 72.º do CIRS (28 %; englobamento obrigatório
 abaixo de 365 dias no último escalão); art. 43.º, n.º 5: títulos cotados e fundos abertos têm 10 % do ganho excluído
@@ -59,10 +78,16 @@ mostra**; cripto detido 365 dias ou mais: art. 10.º, **n.º 22** (renumerado pe
 confirmar:** o texto final do Orçamento do Estado para 2027.
 
 **Verificado:** testes; ecrãs do check-in e do painel pedidos ao servidor de testes com uma base temporária (mensagem
-do valor recusado, os dois avisos, "desde 01-2026"). **Por confirmar:** o aspeto no browser.
+do valor recusado, os dois avisos, "desde 01-2026"). Uma base de demonstração criada com o código v10 (33 registos, 79
+movimentos) foi copiada antes da migração e migrada para a v11 sem perder linhas; no browser, com essa base: soma do
+domingo a `1.000,00`, aviso do buraco em `/extrato`, aviso da data em `/fiscal`. **Por confirmar:** a migração da base
+real, no primeiro arranque do dono, e se os meses reais do extrato continuam completos.
 
 **Ficheiros:** `app/calc.py`, `app/checkin.py`, `app/dashboard.py`, `app/ips.py`, `app/painel_blocos.py`, `app/web.py`,
-`tests/test_calc.py`, `tests/test_creditos_casa.py`, `tests/test_painel_blocos.py`, este registo.
+`tests/test_calc.py`, `tests/test_creditos_casa.py`, `tests/test_painel_blocos.py`; na segunda parte `app/backup.py`,
+`app/dashboard.py`, `app/db.py`, `app/extrato.py`, `app/extrato_resumo.py`, `app/fiscal.py`, `app/painel_blocos.py`,
+`app/restauro.py`, quatro templates, nove ficheiros de testes, `tests/esquema_v10.sql` (novo), `CLAUDE.md`,
+`docs/especificacao-extratos.md`, este registo.
 
 ---
 

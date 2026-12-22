@@ -63,6 +63,8 @@ class Cartao:
     def em_falta(self) -> bool:
         if self.por_registar:
             return True
+        if self.categoria == CATEGORIA_CREDITO:  # a prestação muda com a Euribor: pagar menos não é falhar o plano
+            return False
         return self.plano_cent is not None and self.registado and (self.aporte_cent or 0) < self.plano_cent
 
 
@@ -414,6 +416,12 @@ def construir_painel(conn: sqlite3.Connection, hoje: date | None = None) -> Pain
         inicio = inicio_desafio.get(p["id"])
         if inicio is None or inicio > hoje:
             continue
+        # O ano anterior continua à vista enquanto tiver semanas por resolver (o check-in continua a pedi-las). Se
+        # estiverem todas por confirmar, o ano não foi acompanhado na app (sem leituras com data): não se mostra.
+        if inicio.year < hoje.year:
+            passado = _progresso_desafio(conn, p["id"], p["nome"], inicio, date(hoje.year - 1, 12, 31))
+            if passado.em_falta or 0 < passado.por_confirmar_cent < passado.previsto_cent:
+                desafios.append(passado)
         desafios.append(_progresso_desafio(conn, p["id"], p["nome"], inicio, hoje))
 
     # Fundo de liberdade: mesma regra do património (inativas contam até ao último registo, que é 0)
@@ -493,7 +501,8 @@ def _rentabilidades(
     nos meses em que o perímetro não tinha dinheiro. "Património todo" é o financeiro: sem créditos nem casa (v8).
 
     rentabilidade = soma dos ganhos ÷ dinheiro em jogo no início do mês, sendo o dinheiro em jogo:
-    - numa plataforma com ganho registada no mês: saldo anterior + aporte (os aportes fazem-se no início do mês);
+    - numa plataforma com ganho registada no mês: saldo anterior + aporte (os aportes fazem-se no início do mês; um
+      levantamento, aporte negativo, conta no fim: tirá-lo no início punha o ganho do mês todo sobre o que sobrou);
     - numa plataforma com ganho não registada no mês: o saldo anterior (rende 0 neste mês; o ganho aparece todo
       no mês em que voltar a ser registada, como no resto do painel);
     - numa plataforma sem ganho (contas à ordem, numerário): o saldo anterior, a render 0. É o custo real do
@@ -515,7 +524,7 @@ def _rentabilidades(
             res = resultados.get((p["id"], mes))
             if p["calcula_ganho"] and res is not None and res.ganho_cent is not None:
                 ganho += res.ganho_cent
-                base += res.saldo_cent - res.ganho_cent  # = saldo anterior + aporte
+                base += res.saldo_cent - res.ganho_cent - min(res.aporte_cent, 0)  # = saldo anterior + entradas
             else:
                 base += antes
         resultado.append(Fraction(ganho, base) if base > 0 else None)

@@ -571,7 +571,11 @@ def test_progresso_de_um_ano_novo_nao_conta_depositos_do_ano_anterior(conn):
     _reg(conn, b, "2026-12", 500000, data="2026-12-01")
     _reg(conn, b, "2027-01", 510000, aporte=0, data="2027-01-01")
     conn.execute("INSERT INTO depositos_desafio VALUES (?, '2026-12-06', 4900, '2027-01')", (b,))
-    (p,) = dashboard.construir_painel(conn, date(2027, 1, 12)).desafios  # domingos 3/1 e 10/1
+    passado, p = dashboard.construir_painel(conn, date(2027, 1, 12)).desafios  # domingos 3/1 e 10/1
+    # As semanas de dezembro que ficaram por marcar continuam à vista em janeiro
+    assert passado.ano == 2026 and [s.data.isoformat() for s in passado.em_falta] == [
+        "2026-12-13", "2026-12-20", "2026-12-27"]
+    assert p.ano == 2027
     assert p.confirmado_cent == 0
     assert [s.numero for s in p.por_confirmar] == [1, 2]
 
@@ -610,3 +614,32 @@ def test_painel_tem_filtro_do_periodo_e_grafico_em_linha(cliente):
     assert '"inicio_ano": 0' in r.text and '"total_cent": [123456]' in r.text
     # Os botões do filtro estão fora dos formulários com aviso ao sair: mudar de período não conta como alteração.
     assert r.text.index('data-periodo="ano"') < r.text.index("graf-evolucao")
+
+
+def test_ano_anterior_do_desafio_por_confirmar_antes_do_check_in_de_janeiro(conn):
+    b = _plat(conn, "P2P", categoria="p2p")
+    _desafio(conn, b)
+    _reg(conn, b, "2026-12", 500000, data="2026-12-01")
+    passado, atual = dashboard.construir_painel(conn, date(2027, 1, 4)).desafios
+    assert (passado.ano, passado.em_falta, len(passado.por_confirmar)) == (2026, (), 4)
+    assert atual.ano == 2027
+
+
+def test_ano_anterior_do_desafio_resolvido_nao_aparece(conn):
+    b = _plat(conn, "P2P", categoria="p2p")
+    _desafio(conn, b)
+    _reg(conn, b, "2027-01", 500000, data="2027-01-01")  # 2026 inteiro é anterior ao registo
+    (p,) = dashboard.construir_painel(conn, date(2027, 1, 12)).desafios
+    assert p.ano == 2027
+
+
+def test_prestacao_abaixo_do_plano_nao_e_aporte_em_falta(conn):
+    c = _plat(conn, "Crédito Exemplo", categoria="credito")
+    a = _plat(conn, "Corretora Exemplo", categoria="investimento")
+    conn.execute("UPDATE plataformas SET plano_mensal_cent = 60000")
+    for pid, saldo in ((c, -10000000), (a, 100000)):
+        _reg(conn, pid, "2026-09", saldo)
+        _reg(conn, pid, "2026-10", saldo + 59000, aporte=59000)
+    painel = dashboard.construir_painel(conn, HOJE)
+    assert _cartao(painel, "Crédito Exemplo").em_falta is False
+    assert _cartao(painel, "Corretora Exemplo").em_falta is True

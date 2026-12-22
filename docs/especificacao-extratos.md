@@ -151,12 +151,14 @@ não cresce):
 - saldo corrido inconsistente dentro do ficheiro (indica leitura errada).
 
 **Duplicados e sobreposição:** chave natural `(data_operacao, data_valor, descricao, montante_cent, saldo_cent)`
-com `UNIQUE`. O saldo corrido distingue duas compras iguais no mesmo dia. Carregar o mesmo ficheiro duas vezes, ou
+com `UNIQUE`, mais o número da repetição desde a v11. O saldo corrido distingue duas compras iguais no mesmo dia; a
+repetição distingue uma saída, a sua devolução e a mesma saída outra vez (iguais até no saldo). Carregar o mesmo ficheiro duas vezes, ou
 extratos que se sobrepõem, não duplica nada. Avisar (sem bloquear) se houver um **buraco** entre o último movimento
 já gravado e o primeiro do ficheiro (`saldo_anterior + montante ≠ saldo` na fronteira).
 
 **Mês completo:** um mês conta para médias e comparações só quando estiver completo, ou seja, quando existir uma
-importação cuja **data de geração** (linha 1 do ficheiro) seja posterior ao último dia desse mês. Guardar a data de
+importação cuja **data de geração** (linha 1 do ficheiro) seja posterior ao último dia desse mês e os saldos dos
+movimentos ligarem entre si (um buraco entre extratos deixa o mês parcial). Guardar a data de
 geração por importação. O mês corrente aparece como "parcial".
 
 **Regras:**

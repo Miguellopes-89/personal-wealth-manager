@@ -63,7 +63,7 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 
 ## Mapa rápido do código
 - `app/db.py` — esquema, versão (`PRAGMA user_version`), migrações, regra do OneDrive, categorias Créditos e Casa (v8), tabelas do IPS e fiscal (v9),
-  tabelas e categorias iniciais do extrato (v10).
+  tabelas e categorias iniciais do extrato (v10), repetição na chave dos movimentos (v11).
 - `app/calc.py` — conversão euros↔cêntimos, ganho do mês, formatação de meses.
 - `app/checkin.py` — check-in mensal (saldos, aportes, data da leitura).
 - `app/planos.py` — Desafio das 52 semanas e sugestões de aporte; ecrã `/planos` (Desafio e aportes do mês) em `app/rotas_planos.py`.

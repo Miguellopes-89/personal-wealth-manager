@@ -227,3 +227,14 @@ def test_ecra_mostra_nada_pendente_e_os_cinco_blocos(monkeypatch, tmp_path):
         assert marca in r.text
     assert "Corretora Exemplo" in r.text
     assert "graf-alocacao" not in r.text  # o donut por categoria saiu: as contas já estão agrupadas
+
+
+def test_juros_por_confirmar_so_se_ainda_puderem_chegar(conn):
+    _reg(conn, _plat(conn, "A"), "2026-03", 1000)
+    class Mes:  # só o que `atencao` lê do último mês completo
+        mes, mes_seguinte = "2026-02", "2026-03"
+        def __init__(self, sem):
+            self.creditos_por_confirmar = (type("C", (), {"sem_saldo_inicial": sem, "falta": "2026-03"})(),)
+    com = painel_blocos.atencao(conn, _painel(conn), Mes(False), HOJE)
+    sem = painel_blocos.atencao(conn, _painel(conn), Mes(True), HOJE)
+    assert len(com) == len(sem) + 1
