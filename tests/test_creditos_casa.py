@@ -160,7 +160,15 @@ def test_checkin_de_credito_escreve_se_em_positivo_e_grava_negativo(conn):
     res = r.gravados[0].resultado
     assert res.saldo_cent == -14979000
     assert res.ganho_cent == -25000  # os juros
-    assert calc.AVISO_GANHO_NEGATIVO not in res.avisos  # num crédito é normal
+    assert res.avisos == ()  # num crédito o ganho negativo é normal
+
+
+def test_checkin_de_credito_avisa_juros_negativos(conn):
+    pid = _plat(conn, "Crédito casa", "credito", plano=46000)
+    checkin.gravar_checkin(conn, "2027-01", [checkin.Entrada(pid, "150000,00", "460,00")], HOJE)
+    r = checkin.gravar_checkin(conn, "2027-02", [checkin.Entrada(pid, "149000,00", "460,00")], HOJE)
+    assert r.ok  # avisa, não impede
+    assert r.gravados[0].resultado.avisos == (calc.AVISO_JUROS_NEGATIVOS,)
 
 
 def test_linha_do_checkin_mostra_a_divida_em_positivo(conn):

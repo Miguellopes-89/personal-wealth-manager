@@ -69,7 +69,7 @@ LIMITE_TEXTO = 4000
 
 def pct_para_peso(texto: str) -> int:
     """'45' -> 4500, '12,5' -> 1250 (centésimas de ponto). ValueError fora de 0 a 100 %."""
-    peso = calc.euros_para_cent(texto)  # mesma leitura dos números do resto da app (vírgula decimal, 2 casas)
+    peso = calc.euros_para_cent(texto, arredondar=True)  # vírgula decimal, como no resto da app; arredonda a 2 casas
     if not 0 <= peso <= TOTAL:
         raise ValueError("Tem de estar entre 0 e 100")
     return peso

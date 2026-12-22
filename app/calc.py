@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 AVISO_GANHO_NEGATIVO = "ganho_negativo"
 AVISO_MES_EM_FALTA = "mes_em_falta"
+AVISO_JUROS_NEGATIVOS = "juros_negativos"
 
 
 @dataclass(frozen=True)
@@ -55,13 +56,15 @@ def calcular_ganho(saldo_cent: int, saldo_anterior_cent: int | None, aporte_cent
 
 
 def calcular_serie(
-    registos: list[Registo], calcula_ganho: bool = True, avisar_ganho_negativo: bool = True
+    registos: list[Registo], calcula_ganho: bool = True, credito: bool = False
 ) -> list[ResultadoMes]:
     """Calcula o ganho de cada mês de uma plataforma, por ordem cronológica.
 
     Avisos:
-    - ganho_negativo: o saldo desceu mais do que o aporte explica (erro de registo ou perda real). Desligado
-      nos créditos (`avisar_ganho_negativo=False`): lá o ganho é sempre negativo, são os juros.
+    - ganho_negativo: o saldo desceu mais do que o aporte explica (erro de registo ou perda real). Não
+      se aplica aos créditos (`credito=True`): lá o ganho é negativo, são os juros.
+    - juros_negativos: só nos créditos. A dívida desceu mais do que o aporte (prestação e amortizações) explica:
+      os juros dariam negativos, o que é impossível, e contariam como rendimento.
     - mes_em_falta: há meses sem registo entre este e o anterior; o ganho cobre vários meses.
     """
     ordenados = sorted(registos, key=lambda r: mes_para_indice(r.mes))
@@ -76,7 +79,9 @@ def calcular_serie(
         avisos: list[str] = []
         if calcula_ganho and anterior is not None:
             ganho = calcular_ganho(reg.saldo_cent, anterior.saldo_cent, reg.aporte_cent)
-            if ganho < 0 and avisar_ganho_negativo:
+            if credito and ganho > 0:
+                avisos.append(AVISO_JUROS_NEGATIVOS)
+            elif not credito and ganho < 0:
                 avisos.append(AVISO_GANHO_NEGATIVO)
             if mes_para_indice(reg.mes) - mes_para_indice(anterior.mes) > 1:
                 avisos.append(AVISO_MES_EM_FALTA)
@@ -127,9 +132,15 @@ def texto_para_decimal(texto: str) -> Decimal:
     return valor
 
 
-def euros_para_cent(texto: str) -> int:
-    """Converte texto digitado ('12,50', '1.234,56', '12.5') em cêntimos (regras em `texto_para_decimal`)."""
+def euros_para_cent(texto: str, arredondar: bool = False) -> int:
+    """Converte texto digitado ('12,50', '1.234,56', '12.5') em cêntimos (regras em `texto_para_decimal`).
+
+    Mais de duas casas decimais é recusado: '1,234' é quase sempre 1.234 € escrito com o separador trocado, e
+    arredondar gravava 1,23 € sem aviso. `arredondar=True` serve as percentagens (`ips.pct_para_peso`).
+    """
     valor = texto_para_decimal(texto)
+    if not arredondar and valor * 100 != (valor * 100).to_integral_value():
+        raise ValueError(f"Valor com mais de duas casas decimais: {texto!r} (para milhares escreve 1234 ou 1.234,00)")
     cent = int((valor * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     if abs(cent) > LIMITE_CENT:
         raise ValueError(f"Valor fora do intervalo aceite: {texto!r}")

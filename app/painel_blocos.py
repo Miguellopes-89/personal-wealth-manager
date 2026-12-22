@@ -29,7 +29,7 @@ class Destaque:
     novo_cent: int | None  # dinheiro novo do mês (aportes + contas sem ganho)
     rendimento_cent: int | None  # ganhos do mês (juros e valorização, já sem os juros dos créditos)
     outros_cent: int  # plataformas novas + reavaliação da casa: não são poupança nem rendimento
-    ano_cent: int | None  # variação desde o fim do ano anterior (ou desde o primeiro mês, se começou este ano)
+    ano_cent: int | None  # variação desde o primeiro check-in do ano (a fotografia do fim do ano anterior); None nesse mês
     ano_desde: str | None  # o mês de partida dessa variação (AAAA-MM)
 
 
@@ -46,9 +46,9 @@ def destaque(painel: dashboard.Painel) -> Destaque:
         c = painel.crescimento[-1]
         if c is not None:
             novo, rendimento, outros = c.dinheiro_novo_cent, c.rendimento_cent, c.novas_cent + c.casa_cent
-    # "Desde janeiro": face a dezembro do ano anterior; se os registos começaram este ano, face ao primeiro mês.
-    inicio_ano = next(i for i, m in enumerate(painel.meses) if m[:4] == painel.mes[:4])
-    base = inicio_ano - 1 if inicio_ano > 0 else 0
+    # O check-in de janeiro é a fotografia do fim do ano anterior: o ano parte daí, como no gráfico e nos índices
+    # (partir do de dezembro metia a variação de dezembro, e as plataformas criadas em janeiro, no ano novo).
+    base = next(i for i, m in enumerate(painel.meses) if m[:4] == painel.mes[:4])
     ultimo = len(totais) - 1
     ano = atual - totais[base] if base < ultimo else None
     return Destaque(atual, variacao, pct, novo, rendimento, outros, ano,
@@ -105,6 +105,9 @@ def atencao(conn: sqlite3.Connection, painel: dashboard.Painel, ultimo_mes: extr
     for c in painel.cartoes:
         if calc.AVISO_GANHO_NEGATIVO in c.avisos:
             itens.append(ItemAtencao(f"Ganho negativo em {c.nome} em {mes}: confirma o saldo e o aporte",
+                                     f"/checkin?mes={painel.mes}"))
+        if calc.AVISO_JUROS_NEGATIVOS in c.avisos:
+            itens.append(ItemAtencao(f"Juros negativos em {c.nome} em {mes}: confirma a dívida e a prestação",
                                      f"/checkin?mes={painel.mes}"))
     em_falta = [c for c in painel.cartoes if c.em_falta]
     if em_falta:

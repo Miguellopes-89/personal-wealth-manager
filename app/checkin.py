@@ -443,7 +443,7 @@ def gravar_checkin(
         ]
         serie = calc.calcular_serie(
             regs, bool(ativas[pid]["calcula_ganho"]),
-            avisar_ganho_negativo=ativas[pid]["categoria"] != categorias.CATEGORIA_CREDITO,
+            credito=ativas[pid]["categoria"] == categorias.CATEGORIA_CREDITO,
         )
         resultado = next(r for r in serie if r.mes == mes)
         try:  # os dados já estão gravados: uma verificação que rebente não pode dar erro 500

@@ -13,6 +13,8 @@ from app import aforro, backup, calc, extrato_resumo, ips
 # Avisos do ganho do mês, mostrados no painel e no check-in.
 AVISOS = {
     calc.AVISO_GANHO_NEGATIVO: "Ganho negativo: confirma o saldo e o aporte (erro de registo ou perda real).",
+    calc.AVISO_JUROS_NEGATIVOS: "Juros negativos: a dívida desceu mais do que a prestação. Confirma a dívida e a "
+                                "prestação (uma amortização antecipada também entra no aporte).",
     calc.AVISO_MES_EM_FALTA: "Há meses sem registo antes deste: o ganho cobre vários meses.",
 }
 

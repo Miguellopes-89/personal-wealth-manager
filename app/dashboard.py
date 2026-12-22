@@ -330,7 +330,7 @@ def construir_painel(conn: sqlite3.Connection, hoje: date | None = None) -> Pain
     for p in todas:
         lista = [calc.Registo(r["mes"], r["saldo_cent"], r["aporte_cent"]) for r in registos[p["id"]]]
         for res in calc.calcular_serie(
-            lista, bool(p["calcula_ganho"]), avisar_ganho_negativo=p["categoria"] != CATEGORIA_CREDITO
+            lista, bool(p["calcula_ganho"]), credito=p["categoria"] == CATEGORIA_CREDITO
         ):
             resultados[(p["id"], res.mes)] = res
 

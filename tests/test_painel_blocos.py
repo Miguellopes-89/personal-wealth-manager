@@ -63,12 +63,22 @@ def test_destaque_no_primeiro_mes_nao_tem_variacao(conn):
     assert d.variacao_cent is None and d.novo_cent is None and d.ano_cent is None and d.ano_desde is None
 
 
-def test_variacao_no_ano_parte_de_dezembro_do_ano_anterior(conn):
+def test_variacao_no_ano_parte_do_checkin_de_janeiro(conn):
     a = _plat(conn, "A")
     _reg(conn, a, "2025-11", 90000); _reg(conn, a, "2025-12", 100000)
     _reg(conn, a, "2026-01", 104000); _reg(conn, a, "2026-02", 110000)
     d = painel_blocos.destaque(_painel(conn))
-    assert (d.ano_cent, d.ano_desde) == (10000, "2025-12")
+    assert (d.ano_cent, d.ano_desde) == (6000, "2026-01")
+
+
+def test_variacao_no_ano_em_janeiro_nao_aparece_nem_soma_plataformas_novas(conn):
+    a, casa = _plat(conn, "A"), _plat(conn, "Casa", "imovel", ganho=0)
+    _reg(conn, a, "2025-12", 100000); _reg(conn, a, "2026-01", 104000); _reg(conn, casa, "2026-01", 5000000)
+    d = painel_blocos.destaque(_painel(conn))
+    assert d.variacao_cent == 5004000 and d.ano_cent is None and d.ano_desde is None
+    _reg(conn, a, "2026-02", 105000); _reg(conn, casa, "2026-02", 5000000)
+    d = painel_blocos.destaque(_painel(conn))
+    assert (d.ano_cent, d.ano_desde) == (1000, "2026-01")
 
 
 def test_variacao_no_ano_com_registos_so_deste_ano_parte_do_primeiro_mes(conn):
@@ -163,6 +173,15 @@ def test_aportes_em_falta_e_sem_registo_e_ganho_negativo(conn):
     assert "Ganho negativo em PPR A em 03-2026: confirma o saldo e o aporte" in textos
     assert "1 aporte abaixo do plano em 03-2026" in textos
     assert next(i for i in itens if "abaixo do plano" in i.texto).href == "/planos#aportes"
+
+
+def test_credito_com_juros_negativos(conn):
+    pid = _plat(conn, "Crédito casa", "credito")
+    _reg(conn, pid, "2026-02", -10000000)
+    _reg(conn, pid, "2026-03", -9900000, aporte=60000)  # desceu 1.000 € com uma prestação de 600 €
+    itens = painel_blocos.atencao(conn, _painel(conn), None, HOJE)
+    item = next(i for i in itens if i.texto.startswith("Juros negativos em Crédito casa em 03-2026"))
+    assert item.aviso and item.href == "/checkin?mes=2026-03"
 
 
 def test_desafio_com_semanas_em_falta(conn):

@@ -21,6 +21,51 @@ Versão atual do esquema da base: **10** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Sessão 22/12/2026 — revisao-geral-erros-e-melhorias-pwm
+Esquema **v10** (sem mudança) · 967 testes (959 + 8), corridos pelo Claude no venv do Windows
+
+**Objetivo:** rever o projeto todo à procura de erros. Encontrados 13 (12 reproduzidos com valores fictícios em bases
+temporárias); corrigidos nesta sessão os três que importam antes do check-in de 01/01/2027.
+
+**Corrigido:**
+1. **Variação "no ano" do painel** (`painel_blocos.destaque`): partia do check-in de dezembro, que pela convenção da
+   fotografia mostra o fim de novembro. Em 2027 somava ao ano a variação de dezembro e as plataformas criadas em janeiro
+   (casa e créditos). Passa a partir do primeiro check-in do ano, como o gráfico "Este ano" e a comparação com índices
+   já faziam; em janeiro não aparece. Substitui a regra da sessão de 11/12 (painel redesenhado).
+2. **Euros com mais de duas casas decimais** (`calc.euros_para_cent`): `1,234` gravava 1,23 € sem aviso; agora é recusado
+   e a mensagem diz como escrever milhares. Zeros a mais (`12,500`) continuam aceites. As percentagens do IPS e do
+   fiscal continuam a arredondar a duas casas (`arredondar=True` em `ips.pct_para_peso`).
+3. **Créditos com juros negativos:** aviso novo `calc.AVISO_JUROS_NEGATIVOS` no check-in e em "Precisa de atenção"
+   quando a dívida desce mais do que o aporte explica. Avisa, não impede. `calcular_serie` recebe `credito` em vez de
+   `avisar_ganho_negativo`. Um crédito a 0 % (ganho zero) não avisa.
+
+**Encontrado e por corrigir** (a escolher pelo dono):
+- `extrato_resumo.meses_completos`: um mês com um buraco no extrato passa a completo com um extrato posterior.
+- Chave natural do extrato: −X, +X, −X no mesmo dia com o mesmo descritivo perde a segunda saída sem aviso.
+- `python -m app.backup` corre no `pwm.bat` antes da migração e falha se a base ainda não tiver as tabelas novas. A
+  corrigir antes de qualquer v11.
+- Restauro: um movimento do extrato sem descrição passa a NULL e impede o restauro.
+- `fiscal._aportes_depois`: um depósito já incluído no custo soma-se outra vez se a data do custo não for a de uma leitura.
+- `dashboard._rentabilidades`: um levantamento conta como feito no início do mês e inflaciona a rentabilidade.
+- Uma prestação abaixo do plano (Euribor a descer) conta como "aporte abaixo do plano".
+- Desafio: em janeiro, as semanas em falta do ano anterior desaparecem do painel (continuam no check-in).
+- Script do check-in: com o aporte em `1.000,00`, marcar um domingo não o altera (lido no código, não executado).
+- "Juros por confirmar" aponta para um check-in já impossível quando o crédito só começou depois.
+
+**Regras fiscais verificadas a 22/12/2026 no Portal das Finanças:** art. 72.º do CIRS (28 %; englobamento obrigatório
+abaixo de 365 dias no último escalão); art. 43.º, n.º 5: títulos cotados e fundos abertos têm 10 % do ganho excluído
+entre 2 e 5 anos, 20 % entre 5 e 8 e 30 % a partir de 8 (a 28 %: 25,2 %, 22,4 % e 19,6 %), **que a app ainda não
+mostra**; cripto detido 365 dias ou mais: art. 10.º, **n.º 22** (renumerado pelo Decreto-Lei n.º 97/2026). **Por
+confirmar:** o texto final do Orçamento do Estado para 2027.
+
+**Verificado:** testes; ecrãs do check-in e do painel pedidos ao servidor de testes com uma base temporária (mensagem
+do valor recusado, os dois avisos, "desde 01-2026"). **Por confirmar:** o aspeto no browser.
+
+**Ficheiros:** `app/calc.py`, `app/checkin.py`, `app/dashboard.py`, `app/ips.py`, `app/painel_blocos.py`, `app/web.py`,
+`tests/test_calc.py`, `tests/test_creditos_casa.py`, `tests/test_painel_blocos.py`, este registo.
+
+---
+
 ## Sessão 14/12/2026 — ips-composicao-e-custos-fiscais-pwm
 Esquema **v10** (sem mudança) · 959 testes (corridos pelo Claude no venv do Windows no início; sem mudança de código)
 

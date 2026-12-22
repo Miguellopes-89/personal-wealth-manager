@@ -73,6 +73,15 @@ def test_serie_aviso_ganho_negativo():
     assert res[1].avisos == (AVISO_GANHO_NEGATIVO,)
 
 
+def test_serie_credito_avisa_so_juros_negativos():
+    normal = [Registo("2027-01", -100_000), Registo("2027-02", -99_500, 1_000)]  # 5 € de juros
+    sem_juros = [Registo("2027-01", -100_000), Registo("2027-02", -99_000, 1_000)]
+    impossivel = [Registo("2027-01", -100_000), Registo("2027-02", -98_000, 1_000)]
+    assert calcular_serie(normal, credito=True)[1].avisos == ()
+    assert calcular_serie(sem_juros, credito=True)[1].avisos == ()
+    assert calcular_serie(impossivel, credito=True)[1].avisos == (calc.AVISO_JUROS_NEGATIVOS,)
+
+
 def test_serie_aviso_mes_em_falta():
     res = calcular_serie([Registo("2026-10", 10_000), Registo("2026-12", 10_100, 0)])
     assert res[1].ganho_cent == 100
@@ -117,14 +126,15 @@ def test_mes_invalido(mau):
         ("1.234.567,89", 123_456_789),
         ("1 234,56 €", 123_456),
         ("-10,00", -1_000),
-        ("12,345", 1_235),  # arredonda meio para cima
+        ("12,500", 1_250),  # zeros a mais não mudam o valor
     ],
 )
 def test_euros_para_cent(texto, esperado):
     assert euros_para_cent(texto) == esperado
 
 
-@pytest.mark.parametrize("mau", ["", "   ", "abc", "1.234", "NaN", "inf", "12,3,4", "1.234.56", "1.23.4", "1e3", "1,23,456.00", "12,"])
+@pytest.mark.parametrize("mau", ["", "   ", "abc", "1.234", "NaN", "inf", "12,3,4", "1.234.56", "1.23.4", "1e3", "1,23,456.00", "12,",
+                                 "1,234", "12,345", "1000,999", "1.234,567"])  # mais de duas casas: não arredonda em silêncio
 def test_euros_para_cent_rejeita(mau):
     with pytest.raises(ValueError):
         euros_para_cent(mau)
