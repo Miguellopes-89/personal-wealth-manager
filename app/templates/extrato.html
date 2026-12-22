@@ -82,7 +82,7 @@
       <tr>
         <td>{{ c.nome }}
           {% if c.aviso %}<div class="msg-erro">{{ c.aviso }}: a prestação conta inteira como despesa.</div>
-          {% elif c.sem_saldo_inicial %}<div class="sub">Sem o saldo do início do mês (o crédito entrou no check-in depois): a prestação conta inteira como despesa.</div>
+          {% elif c.sem_saldo_inicial %}<div class="sub">Sem o saldo do início do mês (o crédito ainda não estava no check-in): a prestação conta inteira como despesa.</div>
           {% elif not c.confirmado %}<div class="sub">Juros por confirmar no check-in de {{ c.falta|mes }}: a prestação conta inteira como despesa.</div>{% endif %}
         </td>
         <td class="num">{{ c.prestacao_cent|eur }}</td>

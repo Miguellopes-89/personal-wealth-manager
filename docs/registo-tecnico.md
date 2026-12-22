@@ -24,7 +24,7 @@ Versão atual do esquema da base: **12** (`SCHEMA_VERSION` em `app/db.py`).
 ---
 
 ## Sessão 22/12/2026 (continuação) — cinco-melhorias-v12-pwm
-Esquema **v12** · 1064 testes (985 + 79), corridos pelo Claude no venv do Windows
+Esquema **v12** · 1065 testes (985 + 80), corridos pelo Claude no venv do Windows
 
 **Objetivo:** as cinco melhorias propostas na revisão. A app continua a mostrar sem recomendar.
 
@@ -47,6 +47,9 @@ Esquema **v12** · 1064 testes (985 + 79), corridos pelo Claude no venv do Windo
 5. **Créditos** (`/creditos`, `creditos.py`, `rotas_creditos.py`, v12). Com a TAN e o mês da última prestação: prestação a −1,
    +1, +2 e +3 p.p. e amortização a manter o prazo ou a prestação, com juros poupados e comissão. Prestação constante
    D·i ÷ (1 − (1+i)^−n) em `Decimal`; juros somados mês a mês em cêntimos. Seguros não entram.
+
+**Correção depois do primeiro commit** (`extrato_resumo.creditos`): um crédito ainda sem nenhum registo pedia os juros a um
+check-in já feito sem ele ("por confirmar no check-in de…"). Agora diz logo que falta o saldo do início, e o painel não o pede.
 
 **Verificado:** testes; base de demonstração criada com o código v11 e migrada para a v12 (`integrity_check` ok); os cinco
 ecrãs no browser com dados fictícios. Teto legal da comissão de reembolso antecipado (0,5 % com taxa variável, 2 % com taxa

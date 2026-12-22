@@ -120,6 +120,16 @@ def test_falta_o_check_in_do_proprio_mes(conn):
     assert c.juros_cent is None and c.falta == "2026-10" and c.sem_saldo_inicial
 
 
+def test_credito_sem_registos_depois_do_check_in_do_mes(conn):
+    _gravar(conn)
+    pid = _plataforma(conn, "Crédito fictício")
+    _ligar(conn, PRESTACAO, pid)
+    assert not er.resumo_mes(conn, "2026-10").creditos[0].sem_saldo_inicial  # check-in de outubro ainda por fazer
+    outra = _plataforma(conn, "Conta fictícia", "conta_corrente")
+    _registo(conn, outra, "2026-10", 100000, 0)  # feito sem o crédito: os juros de outubro já não se sabem
+    assert er.resumo_mes(conn, "2026-10").creditos[0].sem_saldo_inicial
+
+
 def test_credito_com_saldo_inicial_espera_pelo_check_in(conn, credito):
     (c,) = er.resumo_mes(conn, "2026-10").creditos
     assert not c.sem_saldo_inicial

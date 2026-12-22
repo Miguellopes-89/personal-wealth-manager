@@ -305,6 +305,8 @@ def creditos(conn: sqlite3.Connection) -> dict[str, tuple[Credito, ...]]:
     primeiro_registo: dict[int, str] = {}
     for pid, mes_registo in sorted(registos):
         primeiro_registo.setdefault(pid, mes_registo)
+    # Um crédito ainda sem registos só pode entrar num check-in depois do último que já foi feito.
+    ultimo_checkin = conn.execute("SELECT MAX(mes) FROM registos_mensais").fetchone()[0] or ""
     resultado: dict[str, tuple[Credito, ...]] = {}
     for mes, por_plataforma in prestacoes.items():
         seguinte = mes_seguinte(mes)
@@ -313,7 +315,7 @@ def creditos(conn: sqlite3.Connection) -> dict[str, tuple[Credito, ...]]:
             prestacao = sum(por_categoria.values())
             antes, depois = registos.get((pid, mes)), registos.get((pid, seguinte))
             juros = falta = aviso = None
-            sem_saldo_inicial = primeiro_registo.get(pid, mes) > mes
+            sem_saldo_inicial = primeiro_registo[pid] > mes if pid in primeiro_registo else ultimo_checkin >= mes
             if depois is None:
                 falta = seguinte
             elif antes is None:
