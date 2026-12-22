@@ -194,7 +194,7 @@ def main() -> int:
         destino = aviso.copia
     finally:
         conn.close()
-    print(f"Cópia de segurança guardada em {destino}")
+    print(f"Cópia de segurança em dia: {destino}")  # pode ser a anterior, se os dados não mudaram
     return 0
 
 

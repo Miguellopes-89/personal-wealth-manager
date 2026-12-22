@@ -39,7 +39,7 @@ CODIGOS = tuple(c for c, _, _ in CLASSES)
 ROTULOS = {c: r for c, r, _ in CLASSES}
 POR_CLASSIFICAR = "por_classificar"
 ROTULO_POR_CLASSIFICAR = "Por classificar"
-COR_POR_CLASSIFICAR = "#c8ccd2"
+COR_POR_CLASSIFICAR = "var(--por-classificar)"  # variável do pwm.css: muda com o tema
 
 # Classe por defeito das categorias de origem (código da categoria -> classe). Os Certificados de Aforro estão em
 # "Poupança": dívida pública, por isso obrigações. Sem entrada aqui: "por classificar".

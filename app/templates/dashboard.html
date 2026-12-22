@@ -186,19 +186,19 @@
   <div class="crescimento-corpo" id="crescimento-corpo" hidden>
     <dl class="partes">
       <div class="parte">
-        <dt><span class="cor" style="background: #1e5a6e"></span>Dinheiro novo</dt>
+        <dt><span class="cor" style="background: var(--graf-acento); filter: none"></span>Dinheiro novo</dt>
         <dd><strong id="cr-novo"></strong><span class="sub" id="cr-novo-det"></span></dd>
       </div>
       <div class="parte">
-        <dt><span class="cor" style="background: #7fb069"></span>Rendimento</dt>
+        <dt><span class="cor" style="background: var(--graf-positivo); filter: none"></span>Rendimento</dt>
         <dd><strong id="cr-rendimento"></strong><span class="sub" id="cr-rendimento-det"></span></dd>
       </div>
       <div class="parte" id="cr-novas-parte" hidden>
-        <dt><span class="cor" style="background: #b9c2cc"></span>Plataformas novas</dt>
+        <dt><span class="cor" style="background: var(--graf-neutro); filter: none"></span>Plataformas novas</dt>
         <dd><strong id="cr-novas"></strong><span class="sub" id="cr-novas-det"></span></dd>
       </div>
       <div class="parte" id="cr-casa-parte" hidden>
-        <dt><span class="cor" style="background: #6d6875"></span>Reavaliação da casa</dt>
+        <dt><span class="cor" style="background: var(--graf-casa); filter: none"></span>Reavaliação da casa</dt>
         <dd><strong id="cr-casa"></strong><span class="sub">valor estimado: não é poupança nem rendimento</span></dd>
       </div>
     </dl>
@@ -258,9 +258,10 @@ if (typeof Chart === 'undefined') {
   document.querySelector('.crescimento .partes').hidden = true;
 } else {
   Chart.defaults.font.family = '"Plex", system-ui, sans-serif';
-  Chart.defaults.color = '#616b7a';
+  Chart.defaults.color = () => PWM.cor('--secundario');
   // Evolução do património em área (só o total): é o gráfico do destaque.
-  const ACENTO = '#1e5a6e';
+  // Cores em funções: o Chart.js volta a lê-las quando o tema muda (_tema.html).
+  const ACENTO = () => PWM.cor('--graf-acento');
   const rotulos = dados.meses.map(m => m.slice(5) + '-' + m.slice(0, 4));  // AAAA-MM -> MM-AAAA
   const series = [{ label: 'Património', valores: dados.total_cent, cor: ACENTO, total: true }];
   const evolucao = new Chart(document.getElementById('graf-evolucao'), {
@@ -268,7 +269,7 @@ if (typeof Chart === 'undefined') {
     data: {
       labels: rotulos,
       datasets: series.map(s => ({
-        label: s.label, data: s.valores, borderColor: s.cor, backgroundColor: s.total ? 'rgba(30, 90, 110, .08)' : s.cor,
+        label: s.label, data: s.valores, borderColor: s.cor, backgroundColor: s.total ? () => PWM.cor('--graf-area') : s.cor,
         fill: s.total ? 'origin' : false, borderWidth: s.total ? 2.5 : 1.5, pointRadius: s.total ? 3 : 2,
         pointHoverRadius: 5, tension: 0.25, hidden: !s.total
       }))
@@ -278,7 +279,7 @@ if (typeof Chart === 'undefined') {
       interaction: { mode: 'index', intersect: false },
       scales: {
         x: { grid: { display: false } },
-        y: { beginAtZero: false, border: { display: false }, grid: { color: '#e2e6eb' }, ticks: { callback: v => fmt(0).format(v / 100) + ' €' } }
+        y: { beginAtZero: false, border: { display: false }, grid: { color: () => PWM.cor('--linha') }, ticks: { callback: v => fmt(0).format(v / 100) + ' €' } }
       },
       plugins: {
         legend: { display: false },
@@ -288,7 +289,8 @@ if (typeof Chart === 'undefined') {
   });
 
   // De onde veio o crescimento: as partes de cada mês somam a variação (cêntimos), barras empilhadas por mês.
-  const CR_CORES = { novo: '#1e5a6e', rendimento: '#7fb069', novas: '#b9c2cc', casa: '#6d6875' };
+  const CR_CORES = { novo: () => PWM.cor('--graf-acento'), rendimento: () => PWM.cor('--graf-positivo'),
+                      novas: () => PWM.cor('--graf-neutro'), casa: () => PWM.cor('--graf-casa') };
   const comSinal = cent => (cent > 0 ? '+' : cent < 0 ? '−' : '') + eur(Math.abs(cent));
   const crescimento = new Chart(document.getElementById('graf-crescimento'), {
     type: 'bar',
@@ -298,7 +300,7 @@ if (typeof Chart === 'undefined') {
       interaction: { mode: 'index', intersect: false },
       scales: {
         x: { stacked: true, grid: { display: false } },
-        y: { stacked: true, border: { display: false }, grid: { color: '#e2e6eb' }, ticks: { callback: v => fmt(0).format(v / 100) + ' €' } }
+        y: { stacked: true, border: { display: false }, grid: { color: () => PWM.cor('--linha') }, ticks: { callback: v => fmt(0).format(v / 100) + ' €' } }
       },
       plugins: {
         legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 3 } },

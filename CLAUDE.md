@@ -94,6 +94,8 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 - `app/extrato_conferencia.py` — extrato, fase 5: rotas (conta intermédia e plataformas de destino) e conferência do mês M
   com os aportes do check-in de M+1 (só lê) e saldo da Conta Principal (`saldo_conta`; a plataforma está em
   `configuracao.obter_conta_extrato`); aportes propostos no check-in (`aportes_do_extrato`); ecrã `/extrato/rotas` em `app/rotas_conferencia.py`, conferência em `/extrato`.
+- `app/templates/_tema.html` — tema claro/escuro (escolha no browser, não na base); as cores estão só nas variáveis do
+  `pwm.css`, nos blocos claro e escuro, e os gráficos leem-nas com `PWM.cor`.
 - `app/web.py` — templates, filtros, avisos do ganho (`AVISOS`) e cópia depois de gravar, partilhados pelos ecrãs em
   `app/rotas_*.py` (ecrãs novos vão para um `rotas_<ecrã>.py` com `APIRouter`, incluído em `main.py`).
 - `app/rotas_painel.py` (`/` e despesa de referência), `rotas_checkin.py`, `rotas_plataformas.py` (com `/categorias`),

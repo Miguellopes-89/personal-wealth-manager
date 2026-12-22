@@ -23,6 +23,22 @@ Versão atual do esquema da base: **12** (`SCHEMA_VERSION` em `app/db.py`).
 
 ---
 
+## Tema claro e escuro (22/12/2026, sessão 43)
+
+**Porquê:** o dono usa a app em escuro através do browser (extensão ou modo escuro forçado) e a barra lateral ficava branca.
+A coluna é pintada no `.app` com um gradiente, que esse escurecimento não apanhou; o texto claro ficava ilegível por cima.
+**O que mudou:** a app tem um tema escuro próprio. Seletor "Tema" na barra lateral: Automático (o do sistema), Claro ou Escuro.
+- As cores estão só nas variáveis do `pwm.css`; `:root[data-tema="escuro"]` troca-as. Cor nova: variável nos dois blocos
+  (`test_cores_so_nas_variaveis` falha se aparecer uma cor fixa; `test_contraste_do_tema_escuro` exige 4,5:1 no texto).
+- `app/templates/_tema.html` vai no `<head>` antes do CSS (senão a página abria clara e piscava). A escolha fica no
+  `localStorage` do browser (`pwm-tema`), não na base: cada browser tem a sua e não entra nas cópias. Esquema sem alteração (v12).
+- Gráficos: as cores são funções que leem o CSS (`PWM.cor`), por isso mudam sem recarregar a página.
+- `color-scheme` declarado e `<meta name="darkreader-lock">`, para o browser e a extensão Dark Reader não mexerem nas cores.
+- `sair.html` passa a pedir o CSS com versão, como os outros ecrãs.
+
+**Verificado:** testes; painel, extrato, check-in, IPS, plataformas e créditos em escuro, painel em claro e em 375 px, com
+dados fictícios. **Por confirmar:** no Brave do dono, que o escurecimento externo já não se sobrepõe; ecrã de saída em escuro.
+
 ## Sessão 22/12/2026 (continuação) — cinco-melhorias-v12-pwm
 Esquema **v12** · 1065 testes (985 + 80), corridos pelo Claude no venv do Windows
 
@@ -54,7 +70,10 @@ check-in já feito sem ele ("por confirmar no check-in de…"). Agora diz logo q
 **Verificado:** testes; base de demonstração criada com o código v11 e migrada para a v12 (`integrity_check` ok); os cinco
 ecrãs no browser com dados fictícios. Teto legal da comissão de reembolso antecipado (0,5 % com taxa variável, 2 % com taxa
 fixa, Decreto-Lei n.º 74-A/2017) no portal do Banco de Portugal.
-**Por confirmar:** migração da base real; publicação da lei que volta a isentar a comissão com taxa variável até ao fim de 2027
+**Verificado depois na base do dono:** arranca na v12. A última cópia já é v12; essa e a anterior (v11) restauram-se numa base
+temporária com o mesmo conteúdo. A mensagem ao sair e no arranque passa a "Cópia de segurança em dia", porque sem dados
+novos a app mantém a cópia que já existe em vez de criar outra.
+**Por confirmar:** publicação da lei que volta a isentar a comissão com taxa variável até ao fim de 2027
 (aprovada no Parlamento em novembro de 2026, segundo a imprensa); texto final do Orçamento do Estado para 2027.
 
 **Ficheiros:** novos `app/plausibilidade.py`, `app/liquidez.py`, `app/creditos.py`, `app/rotas_creditos.py`,

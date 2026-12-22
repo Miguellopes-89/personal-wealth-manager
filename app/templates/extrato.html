@@ -310,22 +310,22 @@
   const fmt = casas => new Intl.NumberFormat('de-DE', { minimumFractionDigits: casas, maximumFractionDigits: casas });
   const eur = cent => fmt(2).format(cent / 100) + ' €';
   Chart.defaults.font.family = '"Plex", system-ui, sans-serif';
-  Chart.defaults.color = '#616b7a';
+  Chart.defaults.color = () => PWM.cor('--secundario');
   const rotulos = dados.meses.map((m, i) => m.slice(5) + '-' + m.slice(0, 4) + (dados.completo[i] ? '' : ' (parcial)'));
-  const serie = (label, valores, cor) => ({ label, data: valores, backgroundColor: cor, borderRadius: 3 });
+  const serie = (label, valores, cor) => ({ label, data: valores, backgroundColor: () => PWM.cor(cor), borderRadius: 3 });
   new Chart(canvas, {
     type: 'bar',
     data: { labels: rotulos, datasets: [
-      serie('Receitas', dados.receitas_cent, '#7fb069'),
-      serie('Despesas', dados.despesas_cent, '#b23b2e'),
-      serie('Poupança e investimento', dados.poupanca_cent, '#1e5a6e')
+      serie('Receitas', dados.receitas_cent, '--graf-positivo'),
+      serie('Despesas', dados.despesas_cent, '--graf-negativo'),
+      serie('Poupança e investimento', dados.poupanca_cent, '--graf-acento')
     ] },
     options: {
       responsive: true, maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       scales: {
         x: { grid: { display: false } },
-        y: { border: { display: false }, grid: { color: '#e2e6eb' }, ticks: { callback: v => fmt(0).format(v / 100) + ' €' } }
+        y: { border: { display: false }, grid: { color: () => PWM.cor('--linha') }, ticks: { callback: v => fmt(0).format(v / 100) + ' €' } }
       },
       plugins: {
         legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 3 } },

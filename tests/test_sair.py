@@ -55,5 +55,5 @@ def test_se_so_a_limpeza_falhar_fecha_na_mesma(cliente, monkeypatch, tmp_path):
 
     monkeypatch.setattr(backup, "exportar_csv", limpeza)
     r = cliente.post("/sair")
-    assert r.status_code == 200 and "Cópia de segurança criada: 2026-12-08_124732" in r.text
+    assert r.status_code == 200 and "Cópia de segurança em dia: 2026-12-08_124732" in r.text
     assert cliente.chamadas == [1]

@@ -1,0 +1,26 @@
+{# Tema claro ou escuro (22/12/2026), incluído no <head> antes do CSS para a página não piscar.
+   A escolha fica neste browser (localStorage, não na base): "claro", "escuro" ou nada = automático (o do sistema).
+   `darkreader-lock` pede à extensão Dark Reader que não mexa nesta página: a app já tem o seu tema escuro. #}
+<meta name="darkreader-lock">
+<script>
+(() => {
+  const sistema = window.matchMedia('(prefers-color-scheme: dark)');
+  const escolhido = () => { try { return localStorage.getItem('pwm-tema') || 'auto'; } catch { return 'auto'; } };
+  const aplicar = escolha => {
+    const tema = escolha === 'auto' ? (sistema.matches ? 'escuro' : 'claro') : escolha;
+    document.documentElement.dataset.tema = tema;
+    // As cores dos gráficos são funções que leem o CSS: basta redesenhar.
+    if (window.Chart) Object.values(Chart.instances).forEach(g => g.update('none'));
+  };
+  window.PWM = {
+    cor: nome => getComputedStyle(document.documentElement).getPropertyValue(nome).trim(),
+    tema: escolhido,
+    mudarTema: escolha => {
+      try { escolha === 'auto' ? localStorage.removeItem('pwm-tema') : localStorage.setItem('pwm-tema', escolha); } catch { /* sem armazenamento: vale só nesta página */ }
+      aplicar(escolha);
+    }
+  };
+  aplicar(escolhido());
+  sistema.addEventListener('change', () => aplicar(escolhido()));
+})();
+</script>

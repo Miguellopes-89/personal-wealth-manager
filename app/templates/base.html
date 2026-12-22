@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titulo %}{% endblock %} · Personal Wealth Manager</title>
+{% include "_tema.html" %}
 <link rel="stylesheet" href="/static/css/pwm.css?v={{ versao_css }}">
 </head>
 <body>
@@ -43,6 +44,15 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
         Extrato</a>
     </nav>
+    <label class="tema">Tema
+      <select id="tema" autocomplete="off">
+        <option value="auto">Automático</option><option value="claro">Claro</option><option value="escuro">Escuro</option>
+      </select>
+    </label>
+    <script>
+      document.getElementById('tema').value = PWM.tema();
+      document.getElementById('tema').addEventListener('change', ev => PWM.mudarTema(ev.target.value));
+    </script>
     <form class="sair" method="post" action="/sair" id="form-sair">
       <button type="submit" class="secundario">Guardar e sair</button>
       <p>Faz a cópia de segurança e fecha a aplicação.</p>
