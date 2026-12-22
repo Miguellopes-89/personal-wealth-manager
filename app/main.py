@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import (backup, copia_externa, db, rotas_aforro, rotas_checkin, rotas_classificacao, rotas_conferencia,
-                 rotas_extrato, rotas_fiscal, rotas_indices, rotas_ips, rotas_painel, rotas_planos, rotas_plataformas)
+                 rotas_creditos, rotas_extrato, rotas_fiscal, rotas_indices, rotas_ips, rotas_painel, rotas_planos, rotas_plataformas)
 from app.web import templates
 
 
@@ -31,6 +31,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Personal Wealth Manager", lifespan=lifespan)
 app.include_router(rotas_ips.router)  # /ips (v9)
 app.include_router(rotas_fiscal.router)  # /fiscal (v9)
+app.include_router(rotas_creditos.router)  # /creditos (v12)
 app.include_router(rotas_extrato.router)  # /extrato (v10)
 app.include_router(rotas_classificacao.router)  # /extrato/categorias, /extrato/regras, /extrato/revisao (v10, fase 3)
 app.include_router(rotas_conferencia.router)  # /extrato/rotas (v10, fase 5)

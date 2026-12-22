@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block titulo %}Créditos{% endblock %}
+{% block conteudo %}
+<div class="cabecalho"><h1>Créditos</h1></div>
+
+{% if erro_geral %}<div class="banner erro">{{ erro_geral }}</div>{% endif %}
+{% if aviso_backup %}<div class="banner{% if aviso_backup.grave %} erro{% endif %}">{{ aviso_backup }}</div>{% endif %}
+{% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
+
+<p class="sub notas">Quanto muda a prestação se a Euribor mudar, e o que faz uma amortização antecipada. O capital em dívida
+  vem do último check-in; a taxa e o prazo escrevem-se uma vez, como estão no banco, e atualizam-se quando a taxa é
+  revista. A app mostra as contas; a decisão é vossa.</p>
+
+{% if not linhas %}
+<div class="banner">Não há créditos ativos com registo no <a href="/checkin">check-in</a>.</div>
+{% else %}
+
+{% if simulaveis %}
+<h2 id="euribor">Prestação com outra Euribor</h2>
+<div class="tabela">
+<table>
+  <thead><tr><th>Crédito</th><th class="num">Hoje</th>{% for c in choques %}<th class="num">{{ '+' if c > 0 }}{{ c // 1000 }} p.p.</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for k in simulaveis %}
+    <tr>
+      <td>{{ k.nome }}<div class="sub">{{ k.divida_cent|eur }} em {{ k.mes|mes }} · {{ k.n }} prestações{% if not k.condicoes.indexado %} · taxa fixa{% endif %}</div></td>
+      <td class="num" style="white-space: nowrap">{{ k.prestacao_cent|eur }}{% if k.registada_cent %}<div class="sub">no check-in: {{ k.registada_cent|eur }}</div>{% endif %}</td>
+      {% for c in choques %}{% set p = k.com_choque(c) %}{% set d = p - k.prestacao_cent %}
+      <td class="num" style="white-space: nowrap">{{ p|eur }}<div class="sub">{{ '+' if d > 0 }}{{ d|eur }}</div></td>{% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+  {% if simulaveis|length > 1 %}
+  {% set hoje = simulaveis|sum(attribute='prestacao_cent') %}
+  <tfoot><tr><th>Total</th><td class="num" style="white-space: nowrap">{{ hoje|eur }}</td>
+    {% for c in choques %}{% set ns = namespace(t=0) %}{% for k in simulaveis %}{% set ns.t = ns.t + k.com_choque(c) %}{% endfor %}
+    <td class="num" style="white-space: nowrap">{{ ns.t|eur }}<div class="sub">{{ '+' if ns.t > hoje }}{{ (ns.t - hoje)|eur }}</div></td>{% endfor %}</tr></tfoot>
+  {% endif %}
+</table>
+</div>
+<p class="sub notas">Diferença por mês. A taxa só muda na revisão seguinte do contrato. A prestação do check-in pode ser
+  maior do que a calculada por incluir seguros.</p>
+
+<h2 id="amortizacao">Simular uma amortização</h2>
+<form class="caixa formulario" method="get" action="/creditos#amortizacao">
+  <div class="grelha">
+    <label class="campo">Crédito
+      <select name="credito">{% for k in simulaveis %}<option value="{{ k.plataforma_id }}"{% if textos.credito == k.plataforma_id|string %} selected{% endif %}>{{ k.nome }}</option>{% endfor %}</select>
+      {% if erros_sim.credito %}<span class="msg-erro">{{ erros_sim.credito }}</span>{% endif %}
+    </label>
+    <label class="campo">Valor a amortizar (€)
+      <input type="text" inputmode="decimal" name="valor" value="{{ textos.valor }}"{% if erros_sim.valor %} class="erro"{% endif %}>
+      {% if erros_sim.valor %}<span class="msg-erro">{{ erros_sim.valor }}</span>{% endif %}
+    </label>
+    <label class="campo">Comissão (%)
+      <input type="text" inputmode="decimal" name="comissao" value="{{ textos.comissao }}"{% if erros_sim.comissao %} class="erro"{% endif %}>
+      {% if erros_sim.comissao %}<span class="msg-erro">{{ erros_sim.comissao }}</span>{% endif %}
+      <span class="sub">Em branco = o máximo legal na habitação: 0,5 % com taxa variável, 2 % com taxa fixa. Há isenções temporárias: confirma no banco.</span>
+    </label>
+  </div>
+  <div class="fim"><button type="submit">Simular</button> <span class="sub">Não grava nada.</span></div>
+</form>
+{% if s %}
+<section class="caixa" id="resultado-amortizacao" aria-label="Resultado da simulação">
+  <h3>{{ s.credito.nome }}: amortizar {{ s.valor_cent|eur }}</h3>
+  <div class="tabela">
+  <table>
+    <thead><tr><th></th><th class="num">Hoje</th><th class="num">Manter o prazo</th><th class="num">Manter a prestação</th></tr></thead>
+    <tbody>
+      {% set ops = [s.atual, s.manter_prazo, s.manter_prestacao] %}
+      <tr><td>Prestação</td>{% for o in ops %}<td class="num">{{ o.prestacao_cent|eur }}</td>{% endfor %}</tr>
+      <tr><td>Prestações que faltam</td>{% for o in ops %}<td class="num">{{ o.n }}</td>{% endfor %}</tr>
+      <tr><td>Juros até ao fim</td>{% for o in ops %}<td class="num">{{ o.juros_cent|eur }}</td>{% endfor %}</tr>
+      <tr><td>Juros poupados</td><td class="num">—</td>{% for o in ops[1:] %}<td class="num">{{ o.juros_poupados_cent|eur }}</td>{% endfor %}</tr>
+      <tr><td>Comissão</td><td class="num">—</td>{% for o in ops[1:] %}<td class="num">{{ s.comissao_cent|eur }}</td>{% endfor %}</tr>
+      <tr><td><strong>Poupança líquida</strong></td><td class="num">—</td>{% for o in ops[1:] %}<td class="num"><strong>{{ o.liquido_cent(s.comissao_cent)|eur }}</strong></td>{% endfor %}</tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="sub">Manter o prazo poupa menos juros, mas deixa {{ (s.atual.prestacao_cent - s.manter_prazo.prestacao_cent)|eur }} livres por mês.
+    Contas com a taxa de hoje até ao fim. Os {{ s.valor_cent|eur }} saem da liquidez e não voltam: comparem com o
+    alvo em <a href="/ips#liquidez">IPS e classes</a> e com o que esse dinheiro renderia depois de impostos.</p>
+</section>
+{% endif %}
+{% endif %}
+
+<h2 id="condicoes">Condições de cada crédito</h2>
+{% for l in linhas %}
+<form class="caixa formulario" method="post" action="/creditos/{{ l.c.plataforma_id }}" data-avisar-sair{% if l.erros %} data-por-gravar{% endif %}>
+  <h3>{{ l.c.nome }} <span class="sub">{{ l.c.divida_cent|eur }} em {{ l.c.mes|mes }}</span></h3>
+  {% if l.c.condicoes and l.c.divida_cent > 0 and l.c.n < 1 %}<p class="aviso">O mês da última prestação já passou: atualiza-o.</p>{% endif %}
+  <div class="grelha">
+    <label class="campo">Taxa anual, TAN (%)
+      <input type="text" inputmode="decimal" name="tan" value="{{ l.form.tan }}" required{% if l.erros.tan %} class="erro"{% endif %}>
+      {% if l.erros.tan %}<span class="msg-erro">{{ l.erros.tan }}</span>{% endif %}
+      <span class="sub">Euribor mais spread, como na última prestação do banco (ex.: 3,412).</span>
+    </label>
+    <label class="campo">Mês da última prestação
+      <input type="month" name="fim" value="{{ l.form.fim }}" required{% if l.erros.fim %} class="erro"{% endif %}>
+      {% if l.erros.fim %}<span class="msg-erro">{{ l.erros.fim }}</span>{% endif %}
+    </label>
+    <label class="campo">Segue a Euribor
+      <span><input type="checkbox" name="indexado" value="1"{% if l.form.indexado %} checked{% endif %}> taxa variável</span>
+      <span class="sub">Desmarcado = taxa fixa: a Euribor não muda a prestação.</span>
+    </label>
+  </div>
+  <div class="fim"><button type="submit">Gravar condições</button></div>
+</form>
+{% endfor %}
+{% endif %}
+{% endblock %}

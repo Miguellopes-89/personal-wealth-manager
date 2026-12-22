@@ -22,14 +22,15 @@ from app import backup, db
 
 # Colunas acrescentadas ao fim de uma tabela em versões posteriores do esquema: as cópias antigas não as
 # têm e continuam a restaurar-se (ficam com o valor por defeito da coluna). Qualquer outra coluna em falta continua a ser erro.
-COLUNAS_OPCIONAIS = {"registos_mensais": ("data_leitura",), "extrato_movimentos": ("repeticao",)}
+COLUNAS_OPCIONAIS = {"registos_mensais": ("data_leitura",), "extrato_movimentos": ("repeticao",),
+                     "fiscal_plataforma": ("detido_desde",)}
 # Tabelas acrescentadas em versões posteriores: uma cópia antiga sem o CSV restaura-se com a tabela vazia.
 # `categorias` (v5): uma cópia antiga sem o CSV fica com as categorias de origem, as únicas que existiam até à v4.
 # Extrato (v10): uma cópia antiga sem `extrato_grupos.csv` fica com os grupos e categorias iniciais.
 TABELAS_OPCIONAIS = ("categorias", "configuracao", "depositos_desafio", "indices", "valores_indice",
                       "subscricoes_aforro", "classes_plataforma", "ips_alvos", "ips_textos", "fiscal_plataforma",
                       "extrato_grupos", "extrato_rotas", "extrato_rota_destinos", "extrato_categorias",
-                      "extrato_regras", "extrato_importacoes", "extrato_movimentos")
+                      "extrato_regras", "extrato_importacoes", "extrato_movimentos", "creditos_condicoes")
 
 
 def ultima_copia(pasta_base: Path) -> Path:

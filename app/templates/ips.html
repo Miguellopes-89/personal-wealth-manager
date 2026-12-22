@@ -54,6 +54,28 @@
     <span class="sub">Os alvos somam 100 %. Classe em branco = sem alvo. Com margem, o painel avisa quando a classe sai da banda alvo ± margem. Tudo em branco apaga os alvos.</span></div>
 </form>
 
+<h2 id="liquidez">Liquidez em meses de despesa</h2>
+<form class="caixa formulario" method="post" action="/ips/liquidez" data-avisar-sair{% if erro_liquidez %} data-por-gravar{% endif %}>
+  {% set q = liquidez %}
+  {% macro n_meses(v) %}{{ '%.1f'|format(v)|replace('.', ',') }} meses{% endmacro %}
+  <div class="resumo-fiscal">
+    <div><span class="sub">Liquidez hoje</span><strong>{{ q.total_cent|eur }}</strong>{% if q.meses is not none %}<span class="sub">{{ n_meses(q.meses) }}</span>{% endif %}</div>
+    <div><span class="sub">Só o fundo de liberdade</span><strong>{{ q.fundo_cent|eur }}</strong>{% if q.fundo_meses is not none %}<span class="sub">{{ n_meses(q.fundo_meses) }}</span>{% endif %}</div>
+    {% if q.alvo_cent is not none %}
+    <div><span class="sub">Alvo: {{ q.alvo_meses|peso }} meses</span><strong>{{ q.alvo_cent|eur }}</strong>{% if q.alvo_pct is not none %}<span class="sub">{{ '%.1f'|format(q.alvo_pct)|replace('.', ',') }} % do património financeiro de hoje</span>{% endif %}</div>
+    <div><span class="sub">{{ 'Falta' if q.diferenca_cent < 0 else 'Acima do alvo' }}</span><strong>{{ q.diferenca_cent|abs|eur }}</strong></div>
+    {% endif %}
+  </div>
+  {% if q.despesa_cent %}<p class="sub">Despesa de referência: {{ q.despesa_cent|eur }} por mês ({{ 'média do extrato' if q.despesa_real else 'escrita à mão' }}), a mesma do fundo de liberdade.</p>
+  {% else %}<p class="aviso">Falta a despesa mensal de referência: escreve-a no <a href="/#fundo">painel</a>.</p>{% endif %}
+  <label class="campo">Alvo (meses de despesa)
+    <input type="text" inputmode="decimal" class="input-pct{{ ' erro' if erro_liquidez }}" name="meses" value="{{ texto_liquidez }}">
+    {% if erro_liquidez %}<span class="msg-erro">{{ erro_liquidez }}</span>{% endif %}
+    <span class="sub">Em branco apaga. O painel avisa quando a liquidez fica abaixo. Não muda os alvos em % da tabela de cima: se os dois não coincidirem, escreve lá a percentagem indicada aqui.</span>
+  </label>
+  <div class="fim"><button type="submit">Gravar alvo</button></div>
+</form>
+
 <h2 id="plataformas">Composição de cada plataforma</h2>
 <div class="tabela">
 <table>

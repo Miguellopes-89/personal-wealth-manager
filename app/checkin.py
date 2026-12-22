@@ -28,7 +28,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
 
-from app import calc, categorias, indices, planos
+from app import calc, categorias, indices, planos, plausibilidade
 
 
 @dataclass(frozen=True)
@@ -445,6 +445,7 @@ def gravar_checkin(
             regs, bool(ativas[pid]["calcula_ganho"]),
             credito=ativas[pid]["categoria"] == categorias.CATEGORIA_CREDITO,
         )
+        serie = plausibilidade.acrescentar(serie, ativas[pid]["categoria"], bool(ativas[pid]["calcula_ganho"]))
         resultado = next(r for r in serie if r.mes == mes)
         try:  # os dados já estão gravados: uma verificação que rebente não pode dar erro 500
             avisos_plano = _avisos_do_plano(conn, pid, mes, resultado.ganho_cent)

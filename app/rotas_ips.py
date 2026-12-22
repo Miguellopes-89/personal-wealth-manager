@@ -6,7 +6,7 @@ from datetime import date
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app import categorias, db, ips
+from app import categorias, db, ips, liquidez
 from app.web import backup_depois_de_mudar, form_texto, templates
 
 router = APIRouter()
@@ -32,7 +32,7 @@ def _plataformas(conn) -> list[dict]:
 
 
 def _ecra(request: Request, conn, *, editar=None, form_classes=None, erros_classes=None,
-          form_alvos=None, erros_alvos=None, form_textos=None, erros_textos=None,
+          form_alvos=None, erros_alvos=None, texto_liquidez=None, erro_liquidez=None, form_textos=None, erros_textos=None,
           msg=None, erro_geral=None, aviso_backup=None, saltar_para=None, status_code=200):
     """`editar`: plataforma cuja composição está aberta. Os form_* guardam o que foi escrito num erro."""
     textos = ips.textos(conn)
@@ -48,8 +48,12 @@ def _ecra(request: Request, conn, *, editar=None, form_classes=None, erros_class
         form_classes = {c: ips.peso_para_texto(p) for c, p in escrita.items()}
     if saltar_para is None and editar is not None:
         saltar_para = "composicao"
+    alocacao = ips.alocacao(conn, ips.saldos_atuais(conn))
+    if texto_liquidez is None:
+        texto_liquidez = ips.peso_para_texto(liquidez.obter_alvo(conn))
     contexto = {
-        "alocacao": ips.alocacao(conn, ips.saldos_atuais(conn)),
+        "alocacao": alocacao, "liquidez": liquidez.resumo(conn, alocacao),
+        "texto_liquidez": texto_liquidez, "erro_liquidez": erro_liquidez,
         "plataformas": _plataformas(conn), "lista_classes": ips.CLASSES, "textos_ips": ips.TEXTOS,
         "revisto_em": ips.revisto_em(conn), "form_textos": form_textos, "erros_textos": erros_textos or {},
         "form_alvos": form_alvos, "erros_alvos": erros_alvos or {},
@@ -105,6 +109,24 @@ async def ips_alvos(request: Request):
         aviso = backup_depois_de_mudar(conn)
         msg = "Alvos gravados." if alvos else "Alvos apagados."
         return _ecra(request, conn, msg=msg, aviso_backup=aviso)
+    finally:
+        conn.close()
+
+
+@router.post("/ips/liquidez", response_class=HTMLResponse)
+async def ips_liquidez(request: Request):
+    texto = form_texto(await request.form()).get("meses", "")
+    conn = db.connect()
+    try:
+        try:
+            alvo = liquidez.validar_alvo(texto)
+        except ValueError as exc:
+            return _ecra(request, conn, texto_liquidez=texto, erro_liquidez=str(exc), saltar_para="liquidez",
+                         status_code=422)
+        liquidez.definir_alvo(conn, alvo)
+        aviso = backup_depois_de_mudar(conn)
+        msg = "Alvo da liquidez gravado." if alvo else "Alvo da liquidez apagado."
+        return _ecra(request, conn, msg=msg, aviso_backup=aviso, saltar_para="liquidez")
     finally:
         conn.close()
 

@@ -14,9 +14,11 @@ router = APIRouter()
 
 def _form(dados: fiscal.DadosFiscais | None) -> dict[str, str]:
     if dados is None:
-        return {"custo": "", "data_custo": date.today().isoformat(), "taxa": ips.peso_para_texto(fiscal.TAXA_GERAL)}
+        return {"custo": "", "data_custo": date.today().isoformat(), "taxa": ips.peso_para_texto(fiscal.TAXA_GERAL),
+                "detido_desde": ""}
     return {"custo": checkin.cent_para_texto(dados.custo_cent), "data_custo": dados.data_custo.isoformat(),
-            "taxa": ips.peso_para_texto(dados.taxa)}
+            "taxa": ips.peso_para_texto(dados.taxa),
+            "detido_desde": dados.detido_desde.isoformat() if dados.detido_desde else ""}
 
 
 def _ecra(request: Request, conn, *, editar=None, form=None, erros=None, msg=None, erro_geral=None,

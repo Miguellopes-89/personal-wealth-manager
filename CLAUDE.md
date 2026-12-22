@@ -63,7 +63,8 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 
 ## Mapa rápido do código
 - `app/db.py` — esquema, versão (`PRAGMA user_version`), migrações, regra do OneDrive, categorias Créditos e Casa (v8), tabelas do IPS e fiscal (v9),
-  tabelas e categorias iniciais do extrato (v10), repetição na chave dos movimentos (v11).
+  tabelas e categorias iniciais do extrato (v10), repetição na chave dos movimentos (v11),
+  data de compra e condições dos créditos (v12).
 - `app/calc.py` — conversão euros↔cêntimos, ganho do mês, formatação de meses.
 - `app/checkin.py` — check-in mensal (saldos, aportes, data da leitura).
 - `app/planos.py` — Desafio das 52 semanas e sugestões de aporte; ecrã `/planos` (Desafio e aportes do mês) em `app/rotas_planos.py`.
@@ -75,7 +76,11 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
 - `app/indices.py` — índices de referência e os seus valores mensais (a comparação está em `dashboard.py`).
 - `app/aforro.py` — Certificados de Aforro: subscrições e simulação do valor no vencimento (cenários de taxa).
 - `app/ips.py` — IPS mínimo (textos e alvos por classe), composição de cada plataforma por classe de ativo e alocação (v9).
-- `app/fiscal.py` — custo de aquisição, ganho latente e imposto latente por plataforma (v9).
+- `app/fiscal.py` — custo de aquisição, ganho latente e imposto latente por plataforma (v9); taxa por tempo de detenção (v12).
+- `app/plausibilidade.py` — avisos de variação fora do habitual (check-in e painel).
+- `app/liquidez.py` — alvo da liquidez em meses de despesa (em `/ips`) e a despesa de referência usada no painel.
+- `app/creditos.py` — simulação dos créditos: prestação com outra Euribor e amortizações (v12); ecrã `/creditos` em
+  `app/rotas_creditos.py`.
 - `app/extrato.py` — extrato da Conta Principal: leitura do `.xls` do banco (`ler_xls`, `interpretar`), pré-visualização e
   gravação sem duplicados (`pre_visualizar`, `gravar`); ecrã em `app/rotas_extrato.py`; ver `docs/especificacao-extratos.md`.
 - `app/classificacao.py` — extrato, fase 3: categorias editáveis (Tipo › Grupo › Categoria; "Amortização de capital"
@@ -88,7 +93,7 @@ dá os comandos um a um, prontos a colar, e diz o que deve aparecer.
   cartão "Último mês completo" no painel (`ultimo_mes_completo`).
 - `app/extrato_conferencia.py` — extrato, fase 5: rotas (conta intermédia e plataformas de destino) e conferência do mês M
   com os aportes do check-in de M+1 (só lê) e saldo da Conta Principal (`saldo_conta`; a plataforma está em
-  `configuracao.obter_conta_extrato`); ecrã `/extrato/rotas` em `app/rotas_conferencia.py`, conferência em `/extrato`.
+  `configuracao.obter_conta_extrato`); aportes propostos no check-in (`aportes_do_extrato`); ecrã `/extrato/rotas` em `app/rotas_conferencia.py`, conferência em `/extrato`.
 - `app/web.py` — templates, filtros, avisos do ganho (`AVISOS`) e cópia depois de gravar, partilhados pelos ecrãs em
   `app/rotas_*.py` (ecrãs novos vão para um `rotas_<ecrã>.py` com `APIRouter`, incluído em `main.py`).
 - `app/rotas_painel.py` (`/` e despesa de referência), `rotas_checkin.py`, `rotas_plataformas.py` (com `/categorias`),

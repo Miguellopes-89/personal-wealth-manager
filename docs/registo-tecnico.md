@@ -4,7 +4,7 @@ Histórico das alterações relevantes ao código, uma entrada por commit (ou po
 Serve para quem lê o repositório sem ter estado na sessão perceber o que mudou e porquê.
 O que não foi verificado está marcado como "por confirmar".
 
-Versão atual do esquema da base: **11** (`SCHEMA_VERSION` em `app/db.py`).
+Versão atual do esquema da base: **12** (`SCHEMA_VERSION` em `app/db.py`).
 
 | Versão | Mudança | Migração |
 |---|---|---|
@@ -19,6 +19,45 @@ Versão atual do esquema da base: **11** (`SCHEMA_VERSION` em `app/db.py`).
 | 9 | Tabelas `classes_plataforma (plataforma_id, classe, peso)`, `ips_alvos (classe, alvo, margem)`, `ips_textos (chave, texto)` e `fiscal_plataforma (plataforma_id, custo_cent, data_custo, taxa)`; pesos, alvos e taxas em centésimas de ponto (45 % = 4500) | `CREATE TABLE IF NOT EXISTS` no arranque; tabelas vazias; cópias anteriores restauram-se sem os quatro CSV |
 | 10 | Extrato da Conta Principal: `extrato_importacoes`, `extrato_movimentos` (`UNIQUE` na chave natural com o saldo corrido), `extrato_grupos` (tipo fixo `receita`/`despesa`/`poupanca`/`interno`), `extrato_categorias`, `extrato_rotas`, `extrato_rota_destinos`, `extrato_regras`; grupos e categorias iniciais com nomes genéricos | `CREATE TABLE IF NOT EXISTS` no arranque; `garantir_categorias_extrato` em `init_db` se a versão era < 10 (só se não houver grupos); o restauro de uma cópia sem `extrato_grupos.csv` fica com os iniciais |
 | 11 | Coluna `extrato_movimentos.repeticao` (≥ 1, por defeito 1), dentro do `UNIQUE` | Tabela refeita em `_reconstruir_movimentos` (mesmos ids, transação); `repeticao` em `COLUNAS_OPCIONAIS` do restauro |
+| 12 | Coluna `fiscal_plataforma.detido_desde` (data, pode ser NULL); tabela `creditos_condicoes (plataforma_id, tan em milésimas de ponto, fim AAAA-MM, indexado 0/1)` | `ALTER TABLE` em `_migrar` e `CREATE TABLE IF NOT EXISTS`; `detido_desde` em `COLUNAS_OPCIONAIS` e a tabela em `TABELAS_OPCIONAIS` do restauro |
+
+---
+
+## Sessão 22/12/2026 (continuação) — cinco-melhorias-v12-pwm
+Esquema **v12** · 1064 testes (985 + 79), corridos pelo Claude no venv do Windows
+
+**Objetivo:** as cinco melhorias propostas na revisão. A app continua a mostrar sem recomendar.
+
+1. **Variação fora do habitual** (`app/plausibilidade.py`, sem esquema). Avisa depois de gravar o check-in e em "Precisa de
+   atenção" quando o saldo muda mais do que o aporte e um mês normal explicam. Limites por mês, sobre saldo anterior +
+   aporte: contas de juro e P2P 1 %, cripto 25 %, resto 5 %; juros de um crédito acima de 1 % da dívida; casa mais de 10 %;
+   contas sem ganho cinco vezes mais ou menos (e 1.000 € de diferença). Nunca impede. Só vê subidas (as descidas já tinham
+   o aviso de ganho negativo). Um depósito pequeno esquecido numa conta grande não se deteta: para isso há a conferência.
+2. **Taxa por tempo de detenção** (`fiscal.py`, v12). Campo opcional "Detido desde": vazio = taxa fixa, como antes.
+   Preenchido, o ganho divide-se por compras (o custo escrito e cada aporte), todas a render o mesmo que a plataforma em cada
+   mês; as partes somam o ganho latente. Imposto = max(0, soma de ganho × (1 − exclusão)) × taxa. A tabela mostra o ganho por
+   escalão, o imposto se todo o ganho lá estivesse e a próxima mudança. É uma estimativa (a venda real é FIFO por título). Com
+   levantamentos depois da data do custo não estima e conta a taxa inteira.
+3. **Liquidez em meses de despesa** (`liquidez.py`, chave `liquidez_alvo_centesimas_mes` em `configuracao`). Em `/ips`: alvo em
+   meses, em euros e em % do património de hoje, e a diferença; o painel avisa só quando fica abaixo. Usa a mesma despesa da
+   cobertura do fundo (`liquidez.despesa_usada`, tirada do `dashboard.py`). Não muda os alvos em %.
+4. **Aportes a partir do extrato** (`extrato_conferencia.aportes_do_extrato`). No check-in de M+1, um botão escreve nos campos
+   o que saiu em M para cada plataforma ligada; quem grava é o dono. Rota com vários destinos: só o total, para dividir à
+   mão. Zero só com o mês completo. O Desafio fica de fora (depende dos domingos). As somas são as da conferência (`_saidas`).
+5. **Créditos** (`/creditos`, `creditos.py`, `rotas_creditos.py`, v12). Com a TAN e o mês da última prestação: prestação a −1,
+   +1, +2 e +3 p.p. e amortização a manter o prazo ou a prestação, com juros poupados e comissão. Prestação constante
+   D·i ÷ (1 − (1+i)^−n) em `Decimal`; juros somados mês a mês em cêntimos. Seguros não entram.
+
+**Verificado:** testes; base de demonstração criada com o código v11 e migrada para a v12 (`integrity_check` ok); os cinco
+ecrãs no browser com dados fictícios. Teto legal da comissão de reembolso antecipado (0,5 % com taxa variável, 2 % com taxa
+fixa, Decreto-Lei n.º 74-A/2017) no portal do Banco de Portugal.
+**Por confirmar:** migração da base real; publicação da lei que volta a isentar a comissão com taxa variável até ao fim de 2027
+(aprovada no Parlamento em novembro de 2026, segundo a imprensa); texto final do Orçamento do Estado para 2027.
+
+**Ficheiros:** novos `app/plausibilidade.py`, `app/liquidez.py`, `app/creditos.py`, `app/rotas_creditos.py`,
+`app/templates/creditos.html`, `tests/esquema_v11.sql` e quatro ficheiros de testes; alterados `db.py`, `backup.py`,
+`restauro.py`, `fiscal.py`, `checkin.py`, `dashboard.py`, `painel_blocos.py`, `extrato_conferencia.py`, `web.py`, `main.py`, três
+`rotas_*.py`, quatro templates e testes.
 
 ---
 
@@ -68,13 +107,12 @@ Estes três estão no commit `50f5f2b`. Os outros dez, pedidos a seguir pelo don
 **Migração 10 → 11** (`db._reconstruir_movimentos`): a tabela é refeita numa transação, com os mesmos ids, categorias e
 regras; se o número de movimentos não bater, volta tudo atrás. Cópias da v10 (sem a coluna) continuam a restaurar-se.
 
-**Sugestões por decidir pelo dono:** taxas efetivas por tempo de detenção em `/fiscal`; alvo da liquidez em meses de
-despesa; aviso de saldo que muda muito sem aporte; pré-preencher aportes a partir do extrato; simular +1 p.p. na Euribor.
+**Sugestões:** as cinco foram aceites pelo dono e feitas a seguir (secção de cima, esquema v12).
 
 **Regras fiscais verificadas a 22/12/2026 no Portal das Finanças:** art. 72.º do CIRS (28 %; englobamento obrigatório
 abaixo de 365 dias no último escalão); art. 43.º, n.º 5: títulos cotados e fundos abertos têm 10 % do ganho excluído
-entre 2 e 5 anos, 20 % entre 5 e 8 e 30 % a partir de 8 (a 28 %: 25,2 %, 22,4 % e 19,6 %), **que a app ainda não
-mostra**; cripto detido 365 dias ou mais: art. 10.º, **n.º 22** (renumerado pelo Decreto-Lei n.º 97/2026). **Por
+entre 2 e 5 anos, 20 % entre 5 e 8 e 30 % a partir de 8 (a 28 %: 25,2 %, 22,4 % e 19,6 %), que a app
+mostra desde a v12; cripto detido 365 dias ou mais: art. 10.º, **n.º 22** (renumerado pelo Decreto-Lei n.º 97/2026). **Por
 confirmar:** o texto final do Orçamento do Estado para 2027.
 
 **Verificado:** testes; ecrãs do check-in e do painel pedidos ao servidor de testes com uma base temporária (mensagem

@@ -34,7 +34,7 @@ from datetime import timedelta
 from app import calc, checkin, configuracao
 from app.classificacao import LIMITE_NOME, ErroValidacao
 from app.extrato import normalizar
-from app.extrato_resumo import mes_seguinte
+from app.extrato_resumo import mes_anterior, mes_seguinte, meses_completos
 
 
 # --- Rotas --------------------------------------------------------------------------------------------------------
@@ -295,22 +295,8 @@ class Conferencia:
         return sum(1 for l in self.linhas if l.diferenca_cent)
 
 
-def conferencia(conn: sqlite3.Connection, mes: str) -> Conferencia:
-    """Conferência do mês M (AAAA-MM) do extrato com os aportes do check-in de M+1."""
-    calc.mes_para_indice(mes)
-    seguinte = mes_seguinte(mes)
-    plataformas = {
-        r["id"]: r for r in conn.execute("SELECT id, nome, categoria, ordem FROM plataformas")
-    }
-    aportes = {r["plataforma_id"]: r["aporte_cent"] for r in conn.execute(
-        "SELECT plataforma_id, aporte_cent FROM registos_mensais WHERE mes = ?", (seguinte,))}
-
-    conta = configuracao.obter_conta_extrato(conn)  # a Conta Principal não é destino: o seu aporte não se confere
-    lista_rotas = rotas(conn)
-    rota_de = {pid: r.id for r in lista_rotas for pid in r.destino_ids}
-    ligadas = {r[0] for r in conn.execute(
-        "SELECT DISTINCT plataforma_id FROM extrato_categorias WHERE plataforma_id IS NOT NULL")}
-
+def _saidas(conn: sqlite3.Connection, mes: str, rota_de: dict[int, int]) -> tuple[dict[int, int], dict[int, int]]:
+    """O que saiu da Conta Principal no mês, por rota e por plataforma fora das rotas (positivo; entradas abatem)."""
     por_rota: dict[int, int] = {}
     por_plataforma: dict[int, int] = {}
     for r in conn.execute(
@@ -328,6 +314,73 @@ def conferencia(conn: sqlite3.Connection, mes: str) -> Conferencia:
             por_rota[rid] = por_rota.get(rid, 0) + saiu
         else:
             por_plataforma[r["plataforma_id"]] = por_plataforma.get(r["plataforma_id"], 0) + saiu
+    return por_rota, por_plataforma
+
+
+@dataclass(frozen=True)
+class AportesDoExtrato:
+    """Aportes do check-in de M+1 lidos no extrato de M. São uma proposta: só fica gravado o que o dono confirmar."""
+
+    mes: str  # M
+    completo: bool
+    pendentes: int  # movimentos por classificar: podem faltar aportes
+    por_plataforma: dict[int, int]
+    a_dividir: tuple[tuple[str, int, tuple[str, ...]], ...]  # rotas com vários destinos: (nome, total, destinos)
+
+
+def aportes_do_extrato(conn: sqlite3.Connection, mes_checkin: str) -> AportesDoExtrato | None:
+    """None sem movimentos no mês anterior ao do check-in ou sem nada ligado a plataformas.
+
+    Uma rota com um só destino dá o aporte desse destino; com vários, o extrato só sabe o total. Uma plataforma
+    ligada sem movimentos dá 0, mas só com o mês completo (antes disso o movimento ainda pode aparecer).
+    """
+    mes = mes_anterior(mes_checkin)
+    pendentes, total = conn.execute(
+        "SELECT COALESCE(SUM(categoria_id IS NULL), 0), COUNT(*) FROM extrato_movimentos "
+        "WHERE data_operacao LIKE ? || '-%'", (mes,)).fetchone()
+    if not total:
+        return None
+    completo = mes in meses_completos(conn)
+    lista_rotas = rotas(conn)
+    rota_de = {pid: r.id for r in lista_rotas for pid in r.destino_ids}
+    por_rota, por_plataforma = _saidas(conn, mes, rota_de)
+    if completo:
+        for r in conn.execute("SELECT DISTINCT plataforma_id FROM extrato_categorias "
+                              "WHERE plataforma_id IS NOT NULL AND ativa = 1"):
+            if r["plataforma_id"] not in rota_de:
+                por_plataforma.setdefault(r["plataforma_id"], 0)
+    com_ligacao = {r["rota_id"] for r in conn.execute(
+        "SELECT DISTINCT rota_id FROM extrato_categorias WHERE rota_id IS NOT NULL")}
+    a_dividir = []
+    for r in lista_rotas:
+        valor = por_rota.get(r.id, 0)
+        if len(r.destinos) == 1 and (valor or (completo and r.id in com_ligacao)):
+            por_plataforma[r.destinos[0][0]] = valor
+        elif len(r.destinos) > 1 and valor:
+            a_dividir.append((r.nome, valor, tuple(n for _, n in r.destinos)))
+    por_plataforma.pop(configuracao.obter_conta_extrato(conn), None)
+    if not por_plataforma and not a_dividir:
+        return None
+    return AportesDoExtrato(mes, completo, pendentes, por_plataforma, tuple(a_dividir))
+
+
+def conferencia(conn: sqlite3.Connection, mes: str) -> Conferencia:
+    """Conferência do mês M (AAAA-MM) do extrato com os aportes do check-in de M+1."""
+    calc.mes_para_indice(mes)
+    seguinte = mes_seguinte(mes)
+    plataformas = {
+        r["id"]: r for r in conn.execute("SELECT id, nome, categoria, ordem FROM plataformas")
+    }
+    aportes = {r["plataforma_id"]: r["aporte_cent"] for r in conn.execute(
+        "SELECT plataforma_id, aporte_cent FROM registos_mensais WHERE mes = ?", (seguinte,))}
+
+    conta = configuracao.obter_conta_extrato(conn)  # a Conta Principal não é destino: o seu aporte não se confere
+    lista_rotas = rotas(conn)
+    rota_de = {pid: r.id for r in lista_rotas for pid in r.destino_ids}
+    ligadas = {r[0] for r in conn.execute(
+        "SELECT DISTINCT plataforma_id FROM extrato_categorias WHERE plataforma_id IS NOT NULL")}
+
+    por_rota, por_plataforma = _saidas(conn, mes, rota_de)
 
     linhas: list[LinhaConferencia] = []
     for r in lista_rotas:

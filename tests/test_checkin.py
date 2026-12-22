@@ -111,8 +111,8 @@ def test_primeiro_registo_e_saldo_inicial_sem_ganho(conn):
 def test_ganho_do_mes_e_saldo_menos_anterior_menos_aporte(conn):
     rev = _criar(conn, "Revolut")
     _registo(conn, rev, "2026-09", 100000)
-    r = checkin.gravar_checkin(conn, "2026-10", [Entrada(rev, "1.050,00", "20,00")], HOJE)
-    assert r.gravados[0].resultado.ganho_cent == 3000  # 1050 - 1000 - 20 = 30 €
+    r = checkin.gravar_checkin(conn, "2026-10", [Entrada(rev, "1.025,00", "20,00")], HOJE)
+    assert r.gravados[0].resultado.ganho_cent == 500  # 1025 - 1000 - 20 = 5 €
     assert r.gravados[0].resultado.avisos == ()
 
 

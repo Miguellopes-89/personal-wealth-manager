@@ -240,6 +240,12 @@ def _conteudo(conn, tabelas=TABELAS_V4):
     return {t: [tuple(r) for r in conn.execute(f"SELECT * FROM {t} ORDER BY 1, 2")] for t in tabelas}
 
 
+def _sem_v12(conteudo):
+    """O conteúdo sem a última coluna de fiscal_plataforma (detido_desde), que a v12 acrescenta vazia."""
+    assert all(linha[-1] is None for linha in conteudo["fiscal_plataforma"])
+    return {**conteudo, "fiscal_plataforma": [linha[:-1] for linha in conteudo["fiscal_plataforma"]]}
+
+
 def _sem_v8(conteudo):
     """O conteúdo sem as categorias Créditos e Casa, que a migração para a v8 acrescenta."""
     v8 = {c for c, _, _ in db.CATEGORIAS_V8}
@@ -557,14 +563,14 @@ def test_tabelas_v9_validam_os_dados(tmp_path):
     db.init_db(conn)
     conn.execute("INSERT INTO classes_plataforma VALUES (4, 'acoes', 10000)")
     conn.execute("INSERT INTO ips_alvos VALUES ('acoes', 10000, NULL)")
-    conn.execute("INSERT INTO fiscal_plataforma VALUES (4, 100000, '2026-11-01', 2800)")
+    conn.execute("INSERT INTO fiscal_plataforma VALUES (4, 100000, '2026-11-01', 2800, NULL)")
     for sql in (
         "INSERT INTO classes_plataforma VALUES (9, 'acoes', 10000)",  # plataforma inexistente
         "INSERT INTO classes_plataforma VALUES (4, 'ouro', 0)",  # peso 0
         "INSERT INTO classes_plataforma VALUES (4, 'ouro', 10001)",
         "INSERT INTO ips_alvos VALUES ('ouro', -1, NULL)",
         "INSERT INTO ips_alvos VALUES ('ouro', 100, 10001)",
-        "INSERT INTO fiscal_plataforma VALUES (5, 1, '2026-11-31', 2800)",  # data impossível
+        "INSERT INTO fiscal_plataforma VALUES (5, 1, '2026-11-31', 2800, NULL)",  # data impossível
     ):
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(sql)
@@ -579,7 +585,7 @@ def test_copia_v9_restaura_e_copia_v8_tambem(tmp_path):
         INSERT INTO ips_alvos VALUES ('acoes', 6000, 500), ('liquidez', 4000, NULL);
         INSERT INTO ips_textos VALUES ('objetivos', 'Exemplo; com "aspas"
         e duas linhas'), ('revisto_em', '2026-12-07');
-        INSERT INTO fiscal_plataforma VALUES (4, 100000, '2026-11-01', 2800);
+        INSERT INTO fiscal_plataforma VALUES (4, 100000, '2026-11-01', 2800, '2024-05-06');
         """
     )
     conn.commit()
@@ -629,7 +635,7 @@ def test_base_v9_migra_para_v10_sem_perder_dados(tmp_path):
     db.init_db(conn)
 
     assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
-    assert _conteudo(conn, TABELAS_ATE_V9) == antes
+    assert _sem_v12(_conteudo(conn, TABELAS_ATE_V9)) == antes
     assert conn.execute("SELECT COUNT(*) FROM extrato_grupos").fetchone()[0] == N_GRUPOS
     assert conn.execute("SELECT COUNT(*) FROM extrato_categorias").fetchone()[0] == N_CATEGORIAS
     for tabela in ("extrato_rotas", "extrato_rota_destinos", "extrato_regras", "extrato_importacoes",
@@ -779,11 +785,12 @@ def _movimentos_v10(conn):
 def test_base_v10_migra_para_v11_sem_perder_dados(tmp_path):
     conn = _base_v10(tmp_path / "v10.db")
     outras = [t for t in backup.TABELAS if t != "extrato_movimentos"]
+    outras.remove("creditos_condicoes")  # v12
     antes, movimentos = _conteudo(conn, outras), _movimentos_v10(conn)
 
     for _ in range(2):  # a segunda vez não muda nada
         db.init_db(conn)
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
         assert _conteudo(conn, outras) == antes and _movimentos_v10(conn) == movimentos
         assert {r[0] for r in conn.execute("SELECT repeticao FROM extrato_movimentos")} == {1}
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
@@ -810,7 +817,7 @@ def test_copia_de_uma_base_v10_por_migrar_restaura_se(tmp_path):
 def test_copia_antes_da_migracao_leva_as_tabelas_que_existem(tmp_path):
     conn = _base_v9(tmp_path / "v9.db")  # sem as tabelas do extrato: antes falhava com "no such table"
     copia = backup.exportar_csv(conn, tmp_path / "backup", agora=datetime(2026, 12, 22, 12, 0, 0))
-    assert {p.stem for p in copia.iterdir()} == set(backup.TABELAS) - set(TABELAS_V10)
+    assert {p.stem for p in copia.iterdir()} == set(backup.TABELAS) - set(TABELAS_V10) - {"creditos_condicoes"}
     contagens = restauro.restaurar(copia, tmp_path / "restaurada.db")
     assert contagens["registos_mensais"] == 2
 
@@ -821,3 +828,70 @@ def test_tabela_em_falta_na_versao_atual_continua_a_ser_erro(tmp_path):
     conn.execute("DROP TABLE extrato_movimentos")
     with pytest.raises(sqlite3.OperationalError):
         backup.exportar_csv(conn, tmp_path / "backup")
+
+
+# --- v11 -> v12: tempo de detenção e condições dos créditos -------------------------------------------------------
+
+ESQUEMA_V11 = (Path(__file__).parent / "esquema_v11.sql").read_text(encoding="utf-8")
+
+
+def _base_v11(caminho):
+    conn = db.connect(caminho)
+    conn.executescript(ESQUEMA_V11)
+    conn.executescript(
+        """
+        INSERT INTO plataformas (id, nome, categoria, titular, ordem) VALUES
+            (4, 'Corretora Exemplo', 'investimento', 'Ana', 10), (5, 'Crédito Exemplo', 'credito', 'Rui', 20);
+        INSERT INTO registos_mensais VALUES (4, '2026-11', 105000, 5000, '2026-11-01'), (5, '2026-11', -90000, 0, NULL);
+        INSERT INTO fiscal_plataforma VALUES (4, 100000, '2026-11-01', 2800);
+        """
+    )
+    conn.commit()
+    return conn
+
+
+def _esquema(conn):
+    normal = lambda s: " ".join(s.replace('"', "").replace("IF NOT EXISTS ", "").split())
+    return {t: [tuple(r)[1:] for r in conn.execute(f"PRAGMA table_info({t})")] for t in backup.TABELAS} | {
+        r[0]: normal(r[1]) for r in conn.execute("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")}
+
+
+def test_base_v11_migra_para_v12_sem_perder_dados(tmp_path):
+    conn = _base_v11(tmp_path / "v11.db")
+    antigas = [t for t in backup.TABELAS if t != "creditos_condicoes"]
+    antes = _conteudo(conn, antigas)
+    for _ in range(2):  # a segunda vez não muda nada
+        db.init_db(conn)
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 12
+        assert _sem_v12(_conteudo(conn, antigas)) == antes
+        assert conn.execute("SELECT COUNT(*) FROM creditos_condicoes").fetchone()[0] == 0
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    nova = db.connect(":memory:")
+    db.init_db(nova)
+    assert _esquema(conn) == _esquema(nova)
+    for sql in ("UPDATE fiscal_plataforma SET detido_desde = '2024-02-30'",
+                "INSERT INTO creditos_condicoes VALUES (5, 30001, '2050-01', 1)",
+                "INSERT INTO creditos_condicoes VALUES (5, 3000, '2050-13', 1)",
+                "INSERT INTO creditos_condicoes VALUES (5, 3000, '2050-01', 2)",
+                "INSERT INTO creditos_condicoes VALUES (99, 3000, '2050-01', 1)"):
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(sql)
+
+
+def test_copias_v11_e_v12_restauram(tmp_path):
+    conn = _base_v11(tmp_path / "v11.db")
+    copia = backup.exportar_csv(conn, tmp_path / "backup", agora=datetime(2026, 12, 22, 12, 0, 0))  # antes da migração
+    assert restauro.restaurar(copia, tmp_path / "de_v11.db")["creditos_condicoes"] == 0
+    nova = db.connect(tmp_path / "de_v11.db")
+    assert [tuple(r) for r in nova.execute("SELECT * FROM fiscal_plataforma")] == [(4, 100000, "2026-11-01", 2800, None)]
+    nova.close()
+
+    db.init_db(conn)
+    conn.executescript("UPDATE fiscal_plataforma SET detido_desde = '2024-05-06'; "
+                       "INSERT INTO creditos_condicoes VALUES (5, 3412, '2050-01', 0);")
+    copia = backup.exportar_csv(conn, tmp_path / "backup", agora=datetime(2026, 12, 22, 13, 0, 0))
+    restauro.restaurar(copia, tmp_path / "de_v12.db")
+    nova = db.connect(tmp_path / "de_v12.db")
+    assert _conteudo(nova, backup.TABELAS) == _conteudo(conn, backup.TABELAS)
+    nova.close()

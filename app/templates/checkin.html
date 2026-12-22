@@ -46,6 +46,18 @@
 <form method="post" action="/checkin" data-avisar-sair{% if por_gravar %} data-por-gravar{% endif %}>
   <input type="hidden" name="mes" value="{{ mes }}">
   <input type="hidden" name="data" value="{{ data_leitura }}">
+  {% if do_extrato %}
+  <div class="caixa" id="do-extrato">
+    {% if linhas|selectattr('extrato', 'ne', none)|list %}
+    <button type="button" class="secundario" id="usar-extrato">Preencher aportes com o extrato de {{ do_extrato.mes|mes }}</button>
+    <span id="usar-extrato-feito" role="status"></span>
+    <p class="sub">Só escreve nos campos do aporte: nada fica gravado até carregares em "Gravar check-in". O Desafio fica de fora, porque depende dos domingos marcados.</p>
+    {% endif %}
+    {% if not do_extrato.completo %}<p class="aviso">O extrato de {{ do_extrato.mes|mes }} ainda está incompleto: podem faltar movimentos.</p>{% endif %}
+    {% if do_extrato.pendentes %}<p class="aviso">{{ do_extrato.pendentes }} movimento(s) por classificar em {{ do_extrato.mes|mes }}: podem ser aportes. <a href="/extrato/revisao?mes={{ do_extrato.mes }}">Rever</a></p>{% endif %}
+    {% for nome, total, destinos in do_extrato.a_dividir %}<p class="sub">Rota {{ nome }}: {{ total|eur }} para dividir à mão por {{ destinos|join(', ') }}.</p>{% endfor %}
+  </div>
+  {% endif %}
   <div class="tabela">
   <table class="checkin">
     <thead>
@@ -71,7 +83,8 @@
         </td>
         <td class="num" data-rotulo="Saldo atual (€)"><input type="text" inputmode="decimal" autocomplete="off" name="saldo_{{ l.plataforma_id }}" value="{{ item.saldo }}" placeholder="—" aria-label="Saldo atual de {{ l.nome }}"{% if item.erro %} class="erro"{% endif %}></td>
         <td class="num" data-rotulo="Aporte do mês (€)">
-          <input type="text" inputmode="decimal" autocomplete="off" name="aporte_{{ l.plataforma_id }}" value="{{ item.aporte }}" aria-label="Aporte do mês de {{ l.nome }}">
+          <input type="text" inputmode="decimal" autocomplete="off" name="aporte_{{ l.plataforma_id }}" value="{{ item.aporte }}" aria-label="Aporte do mês de {{ l.nome }}"{% if item.extrato is not none %} data-extrato="{{ item.extrato }}"{% if l.sugestao %} data-desafio{% endif %}{% endif %}>
+          {% if item.extrato is not none %}<div class="sub">Extrato: {{ item.extrato|eur }}</div>{% endif %}
           {% if l.sugestao %}
           <div class="sub desafio">
             {% if not l.sugestao.semanas %}
@@ -159,6 +172,19 @@
     return m[1] ? -c : c;
   };
   const paraTexto = c => (c < 0 ? '-' : '') + Math.floor(Math.abs(c) / 100) + ',' + String(Math.abs(c) % 100).padStart(2, '0');
+  // Aportes lidos no extrato do mês anterior: só escreve nos campos, quem grava é o utilizador.
+  const usar = document.getElementById('usar-extrato');
+  if (usar) usar.addEventListener('click', () => {
+    let mudados = 0;
+    document.querySelectorAll('input[data-extrato]:not([data-desafio])').forEach(campo => {
+      const valor = parseInt(campo.dataset.extrato, 10);
+      if (paraCent(campo.value || '0') === valor) return;
+      campo.value = paraTexto(valor);
+      mudados += 1;
+    });
+    document.getElementById('usar-extrato-feito').textContent =
+      mudados === 0 ? 'Os aportes já batem com o extrato.' : mudados === 1 ? '1 aporte mudado.' : `${mudados} aportes mudados.`;
+  });
   document.querySelectorAll('input[type="checkbox"][name^="domingo_"]').forEach(caixa => {
     caixa.addEventListener('change', () => {
       const aporte = document.querySelector(`input[name="${caixa.dataset.aporte}"]`);

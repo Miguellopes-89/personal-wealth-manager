@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from datetime import date
 from fractions import Fraction
 
-from app import calc, categorias, checkin, configuracao, extrato_resumo, indices, ips, planos
+from app import calc, categorias, checkin, extrato_resumo, indices, ips, liquidez, planos, plausibilidade
 
 CATEGORIA_FUNDO = categorias.CATEGORIA_FUNDO  # código interno; no ecrã, por defeito, "Fundo de liberdade"
 CATEGORIA_CREDITO = categorias.CATEGORIA_CREDITO
@@ -331,9 +331,8 @@ def construir_painel(conn: sqlite3.Connection, hoje: date | None = None) -> Pain
     resultados: dict[tuple[int, str], calc.ResultadoMes] = {}
     for p in todas:
         lista = [calc.Registo(r["mes"], r["saldo_cent"], r["aporte_cent"]) for r in registos[p["id"]]]
-        for res in calc.calcular_serie(
-            lista, bool(p["calcula_ganho"]), credito=p["categoria"] == CATEGORIA_CREDITO
-        ):
+        serie = calc.calcular_serie(lista, bool(p["calcula_ganho"]), credito=p["categoria"] == CATEGORIA_CREDITO)
+        for res in plausibilidade.acrescentar(serie, p["categoria"], bool(p["calcula_ganho"])):
             resultados[(p["id"], res.mes)] = res
 
     crescimento = _crescimento(todas, registos, saldos, resultados, meses)
@@ -427,9 +426,7 @@ def construir_painel(conn: sqlite3.Connection, hoje: date | None = None) -> Pain
     # Fundo de liberdade: mesma regra do património (inativas contam até ao último registo, que é 0)
     cobertura = None
     if CATEGORIA_FUNDO in por_categoria:
-        manual = configuracao.obter_despesa_mensal(conn)
-        real = extrato_resumo.despesa_referencia(conn)
-        usada = real.media_cent if real is not None and real.automatica else manual
+        usada, manual, real = liquidez.despesa_usada(conn)
         cobertura = Cobertura(por_categoria[CATEGORIA_FUNDO][-1], usada, manual, real)
 
     mes_atual = checkin.mes_de(hoje)

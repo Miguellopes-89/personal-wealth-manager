@@ -83,7 +83,8 @@ def test_registo_sem_data_de_leitura_conta_pelo_mes(conn):
 def test_validar():
     hoje = date(2026, 12, 7)
     dados, erros = fiscal.validar({"custo": "1.234,56", "data_custo": "2026-12-01", "taxa": "28"}, hoje)
-    assert erros == {} and dados == {"custo_cent": 123456, "data_custo": date(2026, 12, 1), "taxa": 2800}
+    assert erros == {} and dados == {"custo_cent": 123456, "data_custo": date(2026, 12, 1), "taxa": 2800,
+                                     "detido_desde": None}
     _, erros = fiscal.validar({"custo": "-1", "data_custo": "2026-12-08", "taxa": "101"}, hoje)
     assert set(erros) == {"custo", "data_custo", "taxa"}
     _, erros = fiscal.validar({"custo": "abc", "data_custo": "ontem", "taxa": ""}, hoje)
@@ -99,10 +100,11 @@ def test_definir_substitui_e_apagar(conn):
 
 
 @pytest.mark.parametrize("sql", [
-    "INSERT INTO fiscal_plataforma VALUES (1, -1, '2026-12-01', 2800)",
-    "INSERT INTO fiscal_plataforma VALUES (1, 100, '2026-02-30', 2800)",
-    "INSERT INTO fiscal_plataforma VALUES (1, 100, '2026-12-01', 10001)",
-    "INSERT INTO fiscal_plataforma VALUES (99, 100, '2026-12-01', 2800)",
+    "INSERT INTO fiscal_plataforma VALUES (1, -1, '2026-12-01', 2800, NULL)",
+    "INSERT INTO fiscal_plataforma VALUES (1, 100, '2026-02-30', 2800, NULL)",
+    "INSERT INTO fiscal_plataforma VALUES (1, 100, '2026-12-01', 10001, NULL)",
+    "INSERT INTO fiscal_plataforma VALUES (1, 100, '2026-12-01', 2800, '2024-02-30')",
+    "INSERT INTO fiscal_plataforma VALUES (99, 100, '2026-12-01', 2800, NULL)",
 ])
 def test_tabela_valida_os_dados(conn, sql):
     with pytest.raises(Exception):
@@ -116,3 +118,65 @@ def test_data_do_custo_entre_leituras_avisa(conn):
     assert fiscal.resumo(conn).linhas[0].leitura_anterior is None
     fiscal.definir(conn, 1, 95000, date(2026, 9, 15), 2800)  # antes da primeira leitura: nada a comparar
     assert fiscal.resumo(conn).linhas[0].leitura_anterior is None
+
+
+# --- tempo de detenção (v12) --------------------------------------------------------------------------------------
+
+HOJE = date(2026, 12, 22)
+
+
+def test_sem_data_de_compra_a_taxa_e_fixa(conn):
+    fiscal.definir(conn, 1, 90000, date(2026, 10, 1), 2800)
+    linha = fiscal.resumo(conn, date(2040, 1, 1)).linhas[0]
+    assert linha.detencao is None and linha.imposto_cent == 5600
+
+
+def test_ganho_dividido_por_compras(conn):
+    fiscal.definir(conn, 1, 90000, date(2026, 10, 1), 2800, date(2023, 6, 1))
+    assert fiscal.obter(conn, 1).detido_desde == date(2023, 6, 1)
+    linha = fiscal.resumo(conn, HOJE).linhas[0]
+    # 1000 € -> 1100/1050 e depois 1200/1150: 1.093,17 € (ganho 193,17); as duas compras de 50 € ganham o resto (6,83)
+    assert [(t, g) for _, t, g, _ in linha.detencao.linhas] == [(2800, 683), (2520, 19317), (2240, 0), (1960, 0)]
+    assert sum(linha.detencao.ganhos) == linha.ganho_cent == 20000
+    assert linha.imposto_cent == 5059  # (6,83 + 193,17 × 90 %) × 28 %
+    assert [i for *_, i in linha.detencao.linhas] == [5600, 5040, 4480, 3920]
+    dia, ganho, taxa = linha.detencao.proxima_texto
+    assert (dia, taxa) == (date(2028, 6, 1), 2240) and ganho == 19317
+
+
+@pytest.mark.parametrize("hoje,imposto", [
+    (date(2026, 6, 1), 1400), (date(2026, 6, 2), 1260),  # "superior a 2 anos": só no dia seguinte
+    (date(2029, 5, 31), 1260), (date(2029, 6, 1), 1120), (date(2032, 5, 31), 1120), (date(2032, 6, 1), 980),
+])
+def test_limites_dos_escaloes(conn, hoje, imposto):
+    fiscal.definir(conn, 1, 115000, date(2026, 12, 1), 2800, date(2024, 6, 1))  # ganho de 50 €, uma só compra
+    linha = fiscal.resumo(conn, hoje).linhas[0]
+    assert linha.ganho_cent == 5000 and linha.imposto_cent == imposto
+    assert (linha.detencao.proxima is None) == (hoje >= date(2032, 6, 1))
+
+
+def test_compra_a_29_de_fevereiro(conn):
+    fiscal.definir(conn, 1, 115000, date(2026, 12, 1), 2800, date(2024, 2, 29))
+    assert fiscal.resumo(conn, date(2026, 3, 1)).linhas[0].detencao.proxima[0] == date(2026, 3, 2)
+
+
+def test_levantamento_nao_se_estima(conn):
+    conn.execute("UPDATE registos_mensais SET aporte_cent = -1000 WHERE plataforma_id = 1 AND mes = '2026-12'")
+    fiscal.definir(conn, 1, 90000, date(2026, 10, 1), 2800, date(2020, 1, 1))
+    linha = fiscal.resumo(conn, HOJE).linhas[0]
+    assert linha.detencao is None and linha.detido_desde and linha.imposto_cent == round(linha.ganho_cent * 0.28)
+
+
+def test_perda_por_detencao_nao_da_imposto(conn):
+    fiscal.definir(conn, 1, 200000, date(2026, 12, 1), 2800, date(2020, 1, 1))
+    linha = fiscal.resumo(conn, HOJE).linhas[0]
+    assert linha.ganho_cent == -80000 and linha.imposto_cent == 0
+
+
+def test_validar_data_de_compra():
+    base = {"custo": "100", "data_custo": "2026-12-01", "taxa": "28"}
+    assert fiscal.validar(base, HOJE)[0]["detido_desde"] is None
+    dados, erros = fiscal.validar({**base, "detido_desde": "2024-01-05"}, HOJE)
+    assert dados["detido_desde"] == date(2024, 1, 5) and not erros
+    assert "detido_desde" in fiscal.validar({**base, "detido_desde": "2026-12-02"}, HOJE)[1]
+    assert "detido_desde" in fiscal.validar({**base, "detido_desde": "x"}, HOJE)[1]

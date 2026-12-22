@@ -13,7 +13,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date
 
-from app import calc, classificacao, dashboard, extrato_resumo
+from app import calc, classificacao, dashboard, extrato_resumo, ips, liquidez, plausibilidade
 
 
 def totais_por_mes(painel: dashboard.Painel) -> list[int]:
@@ -109,6 +109,9 @@ def atencao(conn: sqlite3.Connection, painel: dashboard.Painel, ultimo_mes: extr
         if calc.AVISO_JUROS_NEGATIVOS in c.avisos:
             itens.append(ItemAtencao(f"Juros negativos em {c.nome} em {mes}: confirma a dívida e a prestação",
                                      f"/checkin?mes={painel.mes}"))
+        if any(a in plausibilidade.CODIGOS for a in c.avisos):
+            itens.append(ItemAtencao(f"Variação fora do habitual em {c.nome} em {mes}: confirma o saldo e o aporte",
+                                     f"/checkin?mes={painel.mes}"))
     em_falta = [c for c in painel.cartoes if c.em_falta]
     if em_falta:
         itens.append(ItemAtencao(
@@ -129,6 +132,12 @@ def atencao(conn: sqlite3.Connection, painel: dashboard.Painel, ultimo_mes: extr
     if painel.classes is not None and painel.classes.fora_da_banda:
         nomes = ", ".join(l.rotulo for l in painel.classes.fora_da_banda)
         itens.append(ItemAtencao(f"Alocação fora da margem do IPS: {nomes}", "/ips"))
+    if painel.classes is not None:
+        liq = liquidez.resumo(conn, painel.classes)
+        if liq.diferenca_cent is not None and liq.diferenca_cent < 0:
+            itens.append(ItemAtencao(
+                f"Liquidez abaixo do alvo de {ips.peso_para_texto(liq.alvo_meses)} meses de despesa: faltam "
+                f"{calc.formatar_euros(-liq.diferenca_cent)}", "/ips#liquidez"))
     # Informação: não pede nada já, mas ajuda a ler os números
     # Um crédito que só entrou no check-in depois desse mês nunca terá os juros separados: não há nada a esperar.
     if ultimo_mes is not None and any(not c.sem_saldo_inicial for c in ultimo_mes.creditos_por_confirmar):

@@ -8,13 +8,17 @@ from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
 
-from app import aforro, backup, calc, extrato_resumo, ips
+from app import aforro, backup, calc, extrato_resumo, ips, plausibilidade
 
 # Avisos do ganho do mês, mostrados no painel e no check-in.
 AVISOS = {
     calc.AVISO_GANHO_NEGATIVO: "Ganho negativo: confirma o saldo e o aporte (erro de registo ou perda real).",
     calc.AVISO_JUROS_NEGATIVOS: "Juros negativos: a dívida desceu mais do que a prestação. Confirma a dívida e a "
                                 "prestação (uma amortização antecipada também entra no aporte).",
+    plausibilidade.RENDIMENTO_ALTO: "Rendimento fora do habitual: confirma o saldo e se falta um depósito no aporte.",
+    plausibilidade.JUROS_ALTOS: "Juros fora do habitual: confirma a dívida e a prestação (o aporte).",
+    plausibilidade.SALTO_CASA: "O valor da casa mudou mais de 10 % num mês: confirma o valor.",
+    plausibilidade.SALTO_SALDO: "O saldo mudou cinco vezes ou mais: confirma se não há um dígito a mais ou a menos.",
     calc.AVISO_MES_EM_FALTA: "Há meses sem registo antes deste: o ganho cobre vários meses.",
 }
 

@@ -54,6 +54,33 @@
 </table>
 </div>
 
+{% set por_tempo = r.linhas|selectattr('detido_desde')|list %}
+{% if por_tempo %}
+<h2 id="detencao">Por tempo de detenção</h2>
+<p class="sub notas">Nos títulos cotados e fundos abertos, 10 % do ganho fica de fora do imposto entre 2 e 5 anos, 20 % entre
+  5 e 8 e 30 % a partir de 8 (art. 43.º, n.º 5 do CIRS). O ganho de cada compra é uma estimativa: a app não conhece as
+  unidades e supõe que todas renderam o mesmo. Numa venda real saem primeiro as compras mais antigas de cada título.</p>
+{% for l in por_tempo %}
+<section class="caixa" aria-label="Tempo de detenção em {{ l.nome }}">
+  <h3>{{ l.nome }}</h3>
+  {% if l.detencao %}
+  <div class="tabela">
+  <table>
+    <thead><tr><th>Detido há</th><th class="num">Taxa efetiva</th><th class="num">Ganho de hoje</th><th class="num">Imposto se todo o ganho estivesse aqui</th></tr></thead>
+    <tbody>
+    {% for texto, taxa, ganho, imposto in l.detencao.linhas %}
+      <tr><td>{{ texto }}</td><td class="num">{{ taxa|peso }} %</td><td class="num">{{ ganho|eur }}</td><td class="num">{{ imposto|eur }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% set px = l.detencao.proxima_texto %}
+  {% if px %}<p class="sub">Próxima mudança a {{ px[0]|data }}: {{ px[1]|eur }} do ganho de hoje passam para {{ px[2]|peso }} %.</p>{% endif %}
+  {% else %}<p class="aviso">Sem estimativa: falta um registo no check-in, ou houve levantamentos depois da data do custo. Conta a taxa inteira.</p>{% endif %}
+</section>
+{% endfor %}
+{% endif %}
+
 {% if editar %}
 <h2 id="formulario">Custo de {{ editar.nome }}</h2>
 <form class="caixa formulario" method="post" action="/fiscal/{{ editar.id }}" data-avisar-sair{% if erros %} data-por-gravar{% endif %}>
@@ -72,6 +99,11 @@
       <input type="text" inputmode="decimal" name="taxa" value="{{ form.taxa }}" required{% if erros.taxa %} class="erro"{% endif %}>
       {% if erros.taxa %}<span class="msg-erro">{{ erros.taxa }}</span>{% endif %}
       <span class="sub">{{ taxa_geral|peso }} %: taxa especial do IRS sobre mais-valias e juros. Num PPR a taxa no resgate depende do tempo de cada entrega e das condições do resgate: confirma no documento do produto.</span>
+    </label>
+    <label class="campo">Detido desde (opcional)
+      <input type="date" name="detido_desde" value="{{ form.detido_desde }}"{% if erros.detido_desde %} class="erro"{% endif %}>
+      {% if erros.detido_desde %}<span class="msg-erro">{{ erros.detido_desde }}</span>{% endif %}
+      <span class="sub">Só para ETF, ações e fundos abertos: a data em que compraste o que está no custo (com várias compras, a mais recente é a mais prudente). A taxa desce a partir de 2 anos. Em branco = taxa fixa (PPR, P2P, depósitos).</span>
     </label>
   </div>
   <div class="fim">

@@ -9,7 +9,7 @@ from datetime import date
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app import categorias, checkin, db, indices
+from app import categorias, checkin, db, extrato_conferencia, indices
 from app.web import AVISOS, backup_depois_de_mudar as _backup_depois_de_mudar, templates
 
 router = APIRouter()
@@ -43,6 +43,7 @@ def _contexto(conn, mes, data_leitura, valores=None, erros=None, resultado=None,
     valores = valores or {}
     erros = erros or {}
     marcados = marcados or {}
+    do_extrato = extrato_conferencia.aportes_do_extrato(conn, mes)
     linhas = []
     for l in checkin.linhas_checkin(conn, mes, data_leitura):
         por_defeito = (
@@ -52,11 +53,15 @@ def _contexto(conn, mes, data_leitura, valores=None, erros=None, resultado=None,
         saldo, aporte = valores.get(l.plataforma_id, por_defeito)
         caixas = marcados.get(l.plataforma_id, {d.isoformat() for d in l.domingos_marcados})
         linhas.append({"l": l, "saldo": saldo, "aporte": aporte, "erro": erros.get(l.plataforma_id),
-                       "marcados": caixas})
+                       "marcados": caixas,
+                       # no primeiro registo o saldo é o inicial: não há aporte a propor
+                       "extrato": do_extrato.por_plataforma.get(l.plataforma_id)
+                       if do_extrato and l.saldo_anterior_cent is not None else None})
     return {
         "mes": mes,
         "data_leitura": data_leitura.isoformat(),
         "linhas": linhas,
+        "do_extrato": do_extrato,
         "resultado": resultado,
         "avisos": AVISOS,
         "erro_geral": erro_geral,

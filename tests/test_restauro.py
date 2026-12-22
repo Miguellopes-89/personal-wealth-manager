@@ -54,7 +54,8 @@ def test_ida_e_volta_reproduz_exatamente_os_dados(origem, tmp_path):
                          "extrato_grupos": len(db.EXTRATO_CATEGORIAS_BASE), "extrato_rotas": 0,
                          "extrato_rota_destinos": 0,
                          "extrato_categorias": sum(len(c) for _, _, c in db.EXTRATO_CATEGORIAS_BASE),
-                         "extrato_regras": 0, "extrato_importacoes": 0, "extrato_movimentos": 0}
+                         "extrato_regras": 0, "extrato_importacoes": 0, "extrato_movimentos": 0,
+                         "creditos_condicoes": 0}
     nova = db.connect(destino)
     try:
         assert _tudo(nova) == _tudo(origem)  # inclui NULL, ';', aspas e aporte negativo

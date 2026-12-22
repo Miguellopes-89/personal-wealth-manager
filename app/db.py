@@ -10,7 +10,7 @@ import sqlite3
 import unicodedata
 from pathlib import Path
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 # 2: registos_mensais.data_leitura; 3: tabela configuracao; 4: tabela depositos_desafio;
 # 5: tabela categorias (editáveis na app) e plataformas.categoria passa a apontar para ela;
 # 6: tabelas indices e valores_indice (comparação com índices de referência)
@@ -20,6 +20,7 @@ SCHEMA_VERSION = 11
 # 10: extrato da Conta Principal (extrato_importacoes, extrato_movimentos, extrato_grupos, extrato_categorias,
 #     extrato_rotas, extrato_rota_destinos, extrato_regras) e categorias iniciais do extrato
 # 11: extrato_movimentos.repeticao, na chave natural: dois movimentos iguais no mesmo dia com o mesmo saldo
+# 12: fiscal_plataforma.detido_desde (taxa por tempo de detenção) e tabela creditos_condicoes (simulação dos créditos)
 
 # Categorias criadas com a base (ou na migração para a v5): (código, nome no ecrã, cor).
 # Depois disso vivem na tabela `categorias` e editam-se na app; o código nunca muda.
@@ -85,6 +86,12 @@ _MARCA_V5 = "REFERENCES categorias(codigo)"
 # outros formatos ('13/10/2026', '2026-10-13 10:00'); o COALESCE trata o NULL que date() devolve para lixo.
 _COLUNA_DATA_LEITURA = (
     "data_leitura TEXT CHECK (data_leitura IS NULL OR COALESCE(date(data_leitura) = data_leitura, 0))"
+)
+
+
+# Data de compra do que já estava no custo escrito. Preenchida = títulos cotados ou fundos abertos (art. 43.º do CIRS).
+_COLUNA_DETIDO_DESDE = (
+    "detido_desde TEXT CHECK (detido_desde IS NULL OR COALESCE(date(detido_desde) = detido_desde, 0))"
 )
 
 
@@ -238,7 +245,17 @@ CREATE TABLE IF NOT EXISTS fiscal_plataforma (
     plataforma_id INTEGER PRIMARY KEY REFERENCES plataformas(id) ON DELETE CASCADE,
     custo_cent    INTEGER NOT NULL CHECK (custo_cent >= 0),
     data_custo    TEXT    NOT NULL CHECK (COALESCE(date(data_custo) = data_custo, 0)),
-    taxa          INTEGER NOT NULL CHECK (taxa BETWEEN 0 AND 10000)
+    taxa          INTEGER NOT NULL CHECK (taxa BETWEEN 0 AND 10000),
+    {_COLUNA_DETIDO_DESDE}
+);
+
+-- Condições de cada crédito (v12), para simular a prestação. O capital em dívida vem do check-in.
+-- `tan` em milésimas de ponto (3,412 % = 3412); `fim` = mês da última prestação; `indexado` = segue a Euribor.
+CREATE TABLE IF NOT EXISTS creditos_condicoes (
+    plataforma_id INTEGER PRIMARY KEY REFERENCES plataformas(id) ON DELETE CASCADE,
+    tan           INTEGER NOT NULL CHECK (tan BETWEEN 0 AND 30000),
+    fim           TEXT    NOT NULL CHECK (COALESCE(date(fim || '-01') = fim || '-01', 0)),
+    indexado      INTEGER NOT NULL DEFAULT 1 CHECK (indexado IN (0, 1))
 );
 
 -- Extrato da Conta Principal (v10, docs/especificacao-extratos.md). Uma linha por ficheiro carregado, mesmo sem
@@ -410,6 +427,8 @@ def _migrar(conn: sqlite3.Connection) -> None:
         _reconstruir_plataformas(conn)
     if "repeticao" not in _colunas(conn, "extrato_movimentos"):  # 10 -> 11
         _reconstruir_movimentos(conn)
+    if "detido_desde" not in _colunas(conn, "fiscal_plataforma"):  # 11 -> 12
+        conn.execute(f"ALTER TABLE fiscal_plataforma ADD COLUMN {_COLUNA_DETIDO_DESDE}")
 
 
 def _sem_acentos(texto: str) -> str:

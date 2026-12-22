@@ -37,7 +37,8 @@ As capturas usam os dados fictícios da demonstração (ver abaixo).
 - **Check-in mensal** (`/checkin`): uma linha por plataforma, com o saldo do mês anterior só como
   referência e o aporte pré-preenchido pelo plano (no Desafio das 52 semanas, uma caixa por domingo em
   aberto, agrupadas por mês). Grava tudo ou nada, e mostra o ganho do mês e os avisos
-  logo a seguir. Regravar um mês atualiza-o, não duplica. Por baixo, o valor de cada índice de referência nesse mês.
+  logo a seguir, incluindo variações fora do habitual. Um botão preenche os aportes com o que saiu no extrato do
+  mês anterior. Regravar um mês atualiza-o, não duplica. Por baixo, o valor de cada índice de referência nesse mês.
 - **Índices** (`/indices`): índices de referência (preço de um ETF, nível de um índice, inflação), cada um
   comparado com uma categoria ou com o património todo; criar, editar, desativar, apagar. A comparação mostra
   a rentabilidade da categoria ou do património todo, sem contar com os aportes, contra a variação de cada
@@ -50,10 +51,13 @@ As capturas usam os dados fictícios da demonstração (ver abaixo).
   cripto, outros), um alvo em % com margem opcional. A composição de cada plataforma escreve-se em % (ex.: uma
   corretora com 80 % ações e 20 % ouro); sem composição vale a classe da categoria (contas = liquidez, P2P =
   crédito P2P...) ou fica "por classificar". O painel mostra a alocação real por classe contra os alvos e avisa
-  quando uma classe sai da margem. A app não sugere alvos.
+  quando uma classe sai da margem. A liquidez pode ter também um alvo em meses de despesa. A app não sugere alvos.
+- **Créditos** (`/creditos`): prestação com a Euribor 1 p.p. abaixo e 1, 2 ou 3 p.p. acima, e simulação de uma
+  amortização (manter o prazo ou a prestação), com juros poupados e comissão.
 - **Fiscal** (`/fiscal`): custo de aquisição de cada plataforma numa data e a taxa de imposto; os aportes
   seguintes somam-se ao custo. Mostra o ganho ainda não realizado, o imposto latente e, no painel, o património
-  líquido depois de impostos. É uma estimativa, não uma declaração de IRS.
+  líquido depois de impostos. Nos ETF e fundos abertos pode contar com a descida da taxa a partir de 2 anos. É uma
+  estimativa, não uma declaração de IRS.
 - **Extrato da conta à ordem** (`/extrato`): carrega o extrato `.xls` do banco (o ficheiro não fica guardado),
   sem duplicar movimentos já gravados e com aviso de buracos entre extratos. Cada movimento recebe uma categoria
   (Tipo › Grupo › Categoria, editáveis em `/extrato/categorias`) por regras (`/extrato/regras`, "o descritivo
@@ -197,12 +201,15 @@ app/
   configuracao.py valores editáveis na app (despesa mensal de referência, conta do extrato)
   ips.py         IPS, classes de ativo e alocação por classe, sem web
   fiscal.py      custo de aquisição e imposto latente, sem web
+  plausibilidade.py avisos de variação fora do habitual, sem web
+  liquidez.py    alvo da liquidez em meses de despesa, sem web
+  creditos.py    simulação da prestação e de amortizações, sem web
   extrato.py     leitura do .xls do banco e gravação sem duplicados, sem web
   classificacao.py categorias, regras e revisão dos movimentos, sem web
   extrato_resumo.py resumo do mês, despesa por categoria, créditos e despesa de referência, sem web
   extrato_conferencia.py rotas e conferência com o check-in (aportes e saldo), sem web
   web.py         templates e filtros partilhados pelos ecrãs
-  rotas_*.py     um ficheiro por ecrã (painel, check-in, plataformas, índices, Aforro, planos, IPS, fiscal, extrato)
+  rotas_*.py     um ficheiro por ecrã (painel, check-in, plataformas, índices, Aforro, planos, IPS, créditos, fiscal, extrato)
   db.py          ligação, esquema e migrações (SQLite)
   backup.py      cópia de segurança em CSV
   copia_externa.py segunda cópia num disco externo (pasta PWM-copias)

@@ -133,6 +133,26 @@ def _linhas(cf):
     return {l.nome: l for l in cf.linhas}
 
 
+def test_aportes_do_extrato(conn, cenario):
+    assert ec.aportes_do_extrato(conn, "2026-10") is None  # sem extrato de setembro
+    a = ec.aportes_do_extrato(conn, "2026-11")
+    assert a.mes == "2026-10" and a.pendentes == 0
+    assert a.a_dividir == (("Pela conta A", 28000, ("Plataforma X", "Plataforma Y")),)  # o extrato só sabe o total
+    assert a.por_plataforma == {cenario["Corretora A fictícia"]: 5000, cenario["credito"]: 60000}
+    # com um só destino, o total da rota é o aporte dele
+    ec.editar_rota(conn, cenario["rota"], "Pela conta A", None, [cenario["Plataforma Y"]])
+    a = ec.aportes_do_extrato(conn, "2026-11")
+    assert a.a_dividir == () and a.por_plataforma[cenario["Plataforma Y"]] == 28000
+
+
+def test_aportes_a_zero_so_com_o_mes_completo(conn, cenario, monkeypatch):
+    _ligar(conn, "Para conta intermédia B", cenario["Plataforma P"])
+    for completos, esperado in ([], None), (["2026-10"], 0):
+        monkeypatch.setattr(ec, "meses_completos", lambda c, m=completos: m)
+        a = ec.aportes_do_extrato(conn, "2026-11")
+        assert a.completo == bool(completos) and a.por_plataforma.get(cenario["Plataforma P"]) == esperado
+
+
 def test_sem_check_in_seguinte(conn, cenario):
     cf = ec.conferencia(conn, "2026-10")
     assert cf.mes_checkin == "2026-11" and not cf.ha_checkin
